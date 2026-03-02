@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pilotage Portefeuille</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <div class="logo">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+        <span>Pilotage Portefeuille</span>
+      </div>
+      <button class="btn-add" onclick="openAddModal()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        Ajouter une action
+      </button>
+    </div>
+  </header>
+
+  <main class="main">
+
+    <!-- Pilotage Cards -->
+    <section class="pilotage">
+      <h2 class="section-title">Pilotage</h2>
+      <div class="cards">
+        <div class="card card-blue">
+          <div class="card-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+              <line x1="8" y1="21" x2="16" y2="21"></line>
+              <line x1="12" y1="17" x2="12" y2="21"></line>
+            </svg>
+          </div>
+          <div class="card-info">
+            <span class="card-label">Total actions en cours</span>
+            <span class="card-value" id="stat-total-actions">0</span>
+          </div>
+        </div>
+        <div class="card card-green">
+          <div class="card-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="1" x2="12" y2="23"></line>
+              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+            </svg>
+          </div>
+          <div class="card-info">
+            <span class="card-label">Prix d'achat total investi</span>
+            <span class="card-value" id="stat-prix-achat">0,00 €</span>
+          </div>
+        </div>
+        <div class="card card-purple">
+          <div class="card-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+            </svg>
+          </div>
+          <div class="card-info">
+            <span class="card-label">Montant total du portefeuille</span>
+            <span class="card-value" id="stat-montant-total">0,00 €</span>
+          </div>
+        </div>
+        <div class="card card-orange">
+          <div class="card-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+              <polyline points="17 6 23 6 23 12"></polyline>
+            </svg>
+          </div>
+          <div class="card-info">
+            <span class="card-label">Dividendes annuels estimés</span>
+            <span class="card-value" id="stat-dividendes">0,00 €</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Table des actions -->
+    <section class="table-section">
+      <div class="table-header">
+        <h2 class="section-title">Actions du portefeuille</h2>
+        <div class="table-search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="search-input" placeholder="Rechercher (nom, ticker…)" oninput="renderTable()" />
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="table" id="stocks-table">
+          <thead>
+            <tr>
+              <th>Nom</th>
+              <th>Ticker</th>
+              <th>Prix d'achat unitaire</th>
+              <th>Prix actuel unitaire</th>
+              <th>Quantité</th>
+              <th>Montant total</th>
+              <th>Dividende / action</th>
+              <th>Pourcentage</th>
+              <th>+/- Value</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="table-body">
+          </tbody>
+        </table>
+        <div class="empty-state" id="empty-state" style="display:none">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="1.5">
+            <path d="M3 3h18v18H3z"></path>
+            <path d="M9 9h6M9 12h6M9 15h4"></path>
+          </svg>
+          <p>Aucune action dans le portefeuille.<br/>Cliquez sur <strong>Ajouter une action</strong> pour commencer.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Ajout / Modification -->
+  <div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)">
+    <div class="modal" id="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">Modifier l'action</h3>
+        <button class="modal-close" onclick="closeModal()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="modal-form" onsubmit="saveAction(event)">
+        <input type="hidden" id="field-id" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="field-nom">Nom de l'action</label>
+            <input type="text" id="field-nom" placeholder="ex: Apple Inc." required />
+          </div>
+          <div class="form-group">
+            <label for="field-ticker">Ticker</label>
+            <input type="text" id="field-ticker" placeholder="ex: AAPL" required />
+          </div>
+          <div class="form-group">
+            <label for="field-prix-achat">Prix d'achat unitaire (€)</label>
+            <input type="number" id="field-prix-achat" placeholder="0.00" step="0.01" min="0" required />
+          </div>
+          <div class="form-group">
+            <label for="field-prix-actuel">Prix actuel unitaire (€)</label>
+            <input type="number" id="field-prix-actuel" placeholder="0.00" step="0.01" min="0" required />
+          </div>
+          <div class="form-group">
+            <label for="field-quantite">Quantité d'actions</label>
+            <input type="number" id="field-quantite" placeholder="0" min="0" step="1" required />
+          </div>
+          <div class="form-group">
+            <label for="field-dividende">Dividende par action (€/an)</label>
+            <input type="number" id="field-dividende" placeholder="0.00" step="0.01" min="0" />
+          </div>
+          <div class="form-group form-group-full">
+            <label for="field-pourcentage">Pourcentage du portefeuille (%)</label>
+            <input type="number" id="field-pourcentage" placeholder="0.00" step="0.01" min="0" max="100" />
+            <span class="form-hint">Laissez vide pour calcul automatique</span>
+          </div>
+        </div>
+        <div class="form-summary" id="form-summary">
+          <span class="summary-item">
+            Montant total : <strong id="summary-montant">0,00 €</strong>
+          </span>
+          <span class="summary-item">
+            +/- Value : <strong id="summary-plusvalue" class="neutral">0,00 €</strong>
+          </span>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" onclick="closeModal()">Annuler</button>
+          <button type="submit" class="btn-save">Enregistrer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Confirm delete dialog -->
+  <div class="modal-overlay" id="confirm-overlay" onclick="closeConfirm(event)" style="display:none">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Supprimer l'action</h3>
+        <button class="modal-close" onclick="closeConfirm()">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <p class="confirm-text">Êtes-vous sûr de vouloir supprimer <strong id="confirm-name"></strong> ?<br/>Cette action est irréversible.</p>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeConfirm()">Annuler</button>
+        <button class="btn-delete" id="confirm-delete-btn">Supprimer</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
