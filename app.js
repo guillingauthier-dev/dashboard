@@ -1,276 +1,243 @@
-/* ── Données initiales ────────────────────────────────────── */
-const STORAGE_KEY = 'portfolio_actions';
+/* ══ GUILLIN PAYSAGES – ECOMOW ════════════════════════════════════
+   Main application script: particle canvas, grass blades,
+   robot detach animation, scroll reveals, nav behaviour.
+══════════════════════════════════════════════════════════════════ */
 
-const DEMO_DATA = [
-  { id: 1, nom: 'Apple Inc.',   ticker: 'AAPL', prixAchat: 145.00, prixActuel: 172.50, quantite: 10, dividende: 0.96,  pourcentage: null },
-  { id: 2, nom: 'TotalEnergies',ticker: 'TTE',  prixAchat: 52.40,  prixActuel: 61.30,  quantite: 20, dividende: 3.14,  pourcentage: null },
-  { id: 3, nom: 'LVMH',         ticker: 'MC',   prixAchat: 720.00, prixActuel: 695.00, quantite: 2,  dividende: 13.00, pourcentage: null },
-];
+/* ── Particle canvas (hero background flux) ─────────────────── */
+(function initParticles() {
+  const canvas = document.getElementById('hero-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  let W, H, particles = [];
 
-/* ── State ────────────────────────────────────────────────── */
-let actions = loadData();
-let editingId = null;     // null = mode ajout
-let deleteTargetId = null;
+  const COLORS = ['#40916c','#52b788','#74c69d','#b7e4c7','#2d6a4f'];
 
-/* ── Persistence ──────────────────────────────────────────── */
-function loadData() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (_) {}
-  return DEMO_DATA;
-}
-
-function saveData() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(actions));
-}
-
-/* ── Helpers ──────────────────────────────────────────────── */
-function nextId() {
-  return actions.length ? Math.max(...actions.map(a => a.id)) + 1 : 1;
-}
-
-function fmt(n, decimals = 2) {
-  return n.toLocaleString('fr-FR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-}
-
-function fmtEur(n) { return fmt(n) + ' €'; }
-
-function montantTotal(a) {
-  return a.prixActuel * a.quantite;
-}
-
-function plusValue(a) {
-  return (a.prixActuel - a.prixAchat) * a.quantite;
-}
-
-function totalPortefeuille() {
-  return actions.reduce((s, a) => s + montantTotal(a), 0);
-}
-
-function totalInvesti() {
-  return actions.reduce((s, a) => s + a.prixAchat * a.quantite, 0);
-}
-
-function totalDividendes() {
-  return actions.reduce((s, a) => s + (a.dividende || 0) * a.quantite, 0);
-}
-
-function pctPortefeuille(a) {
-  if (a.pourcentage !== null && a.pourcentage !== undefined && a.pourcentage !== '') {
-    return parseFloat(a.pourcentage);
+  function resize() {
+    W = canvas.width  = canvas.offsetWidth;
+    H = canvas.height = canvas.offsetHeight;
   }
-  const total = totalPortefeuille();
-  if (!total) return 0;
-  return (montantTotal(a) / total) * 100;
-}
 
-/* ── Pilotage Stats ───────────────────────────────────────── */
-function updateStats() {
-  document.getElementById('stat-total-actions').textContent = actions.length;
-  document.getElementById('stat-prix-achat').textContent    = fmtEur(totalInvesti());
-  document.getElementById('stat-montant-total').textContent = fmtEur(totalPortefeuille());
-  document.getElementById('stat-dividendes').textContent    = fmtEur(totalDividendes());
-}
+  function createParticle() {
+    return {
+      x: Math.random() * W,
+      y: H + 10,
+      r: Math.random() * 2.5 + .5,
+      vx: (Math.random() - .5) * .4,
+      vy: -Math.random() * .6 - .2,
+      alpha: Math.random() * .5 + .1,
+      color: COLORS[Math.floor(Math.random() * COLORS.length)],
+      life: 0,
+      maxLife: Math.random() * 300 + 150,
+    };
+  }
 
-/* ── Table ────────────────────────────────────────────────── */
-function renderTable() {
-  const query = (document.getElementById('search-input').value || '').toLowerCase();
-  const tbody  = document.getElementById('table-body');
-  const empty  = document.getElementById('empty-state');
+  function init() {
+    resize();
+    particles = Array.from({ length: 120 }, () => {
+      const p = createParticle();
+      p.y = Math.random() * H;
+      return p;
+    });
+  }
 
-  const filtered = actions.filter(a =>
-    a.nom.toLowerCase().includes(query) || a.ticker.toLowerCase().includes(query)
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    particles.forEach((p, i) => {
+      p.x  += p.vx + Math.sin(p.life * .02) * .3;
+      p.y  += p.vy;
+      p.life++;
+      const fade = Math.min(p.life / 30, 1) * Math.min((p.maxLife - p.life) / 30, 1);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = p.alpha * fade;
+      ctx.fill();
+      if (p.life >= p.maxLife || p.y < -20) {
+        particles[i] = createParticle();
+      }
+    });
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('resize', resize);
+  init();
+  draw();
+})();
+
+/* ── Grass blades generator ──────────────────────────────────── */
+(function initGrass() {
+  const container = document.getElementById('grass-blades');
+  if (!container) return;
+  const count = Math.floor(window.innerWidth / 6);
+  for (let i = 0; i < count; i++) {
+    const blade = document.createElement('span');
+    blade.className = 'grass-blade';
+    const h = Math.random() * 40 + 18;
+    const delay = Math.random() * 3;
+    const dur = Math.random() * 2 + 2;
+    blade.style.cssText = `
+      height:${h}px;
+      opacity:${Math.random() * .5 + .3};
+      animation-duration:${dur}s;
+      animation-delay:${delay}s;
+      background: linear-gradient(to top,
+        #1b4332 0%,
+        ${Math.random() > .5 ? '#40916c' : '#52b788'} 100%);
+    `;
+    container.appendChild(blade);
+  }
+})();
+
+/* ── Sticky nav ──────────────────────────────────────────────── */
+(function initNav() {
+  const nav    = document.getElementById('nav');
+  const burger = document.getElementById('burger');
+  if (!nav) return;
+
+  window.addEventListener('scroll', () => {
+    nav.classList.toggle('scrolled', window.scrollY > 40);
+  }, { passive: true });
+
+  burger?.addEventListener('click', () => nav.classList.toggle('open'));
+
+  document.querySelectorAll('.nav-mobile a').forEach(a =>
+    a.addEventListener('click', () => nav.classList.remove('open'))
   );
+})();
 
-  if (!filtered.length) {
-    tbody.innerHTML = '';
-    empty.style.display = 'flex';
-    return;
+/* ── Intersection observer for reveal animations ─────────────── */
+(function initReveal() {
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      const el = entry.target;
+      const delay = el.dataset.delay ? parseFloat(el.dataset.delay) : 0;
+      setTimeout(() => el.classList.add('visible'), delay * 1000);
+      io.unobserve(el);
+    });
+  }, { threshold: .15, rootMargin: '0px 0px -40px 0px' });
+
+  document.querySelectorAll('.service-card, .why-card').forEach((el, i) => {
+    el.dataset.delay = (i % 3) * 0.12;
+    io.observe(el);
+  });
+})();
+
+/* ── Robot detach animation ──────────────────────────────────── */
+(function initDetach() {
+  const wrapper = document.getElementById('robot-detach');
+  if (!wrapper) return;
+
+  const io = new IntersectionObserver((entries) => {
+    if (!entries[0].isIntersecting) return;
+    triggerDetach();
+    io.disconnect();
+  }, { threshold: .3 });
+
+  io.observe(wrapper);
+
+  function triggerDetach() {
+    const robot = document.getElementById('detach-robot');
+    const grid  = document.getElementById('services-grid');
+    if (!robot || !grid) return;
+
+    robot.style.transition = 'transform .4s ease';
+    robot.style.transform  = 'scale(1.12)';
+
+    setTimeout(() => {
+      robot.style.transform = 'scale(.9)';
+
+      setTimeout(() => {
+        robot.style.transition = 'transform .5s ease, opacity .5s ease';
+        robot.style.transform  = 'scale(.4)';
+        robot.style.opacity    = '0';
+
+        const cards = grid.querySelectorAll('.service-card');
+        cards.forEach((card, i) => {
+          card.style.transitionDelay = `${i * 0.08}s`;
+        });
+      }, 200);
+    }, 400);
   }
-  empty.style.display = 'none';
+})();
 
-  tbody.innerHTML = filtered.map(a => {
-    const total  = montantTotal(a);
-    const pv     = plusValue(a);
-    const pct    = pctPortefeuille(a);
-    const pvPct  = a.prixAchat ? ((a.prixActuel - a.prixAchat) / a.prixAchat) * 100 : 0;
-    const pvCls  = pv > 0 ? 'value-positive' : pv < 0 ? 'value-negative' : 'value-neutral';
-    const badgeCls = pv > 0 ? 'pos' : pv < 0 ? 'neg' : 'neu';
-    const arrow  = pv > 0 ? '▲' : pv < 0 ? '▼' : '–';
+/* ── Counter animation for hero stats ───────────────────────── */
+(function initCounters() {
+  const statNums = document.querySelectorAll('.stat-num');
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      const el = entry.target;
+      const text = el.textContent.trim();
+      const match = text.match(/(\d+)/);
+      if (!match) return;
+      const target = parseInt(match[1]);
+      const suffix = text.replace(/\d+/, '');
+      let current = 0;
+      const step = Math.ceil(target / 60);
+      const interval = setInterval(() => {
+        current = Math.min(current + step, target);
+        el.textContent = current + suffix;
+        if (current >= target) clearInterval(interval);
+      }, 18);
+      io.unobserve(el);
+    });
+  }, { threshold: .5 });
 
-    return `<tr>
-      <td><span class="stock-name">${esc(a.nom)}</span></td>
-      <td><span class="stock-ticker">${esc(a.ticker)}</span></td>
-      <td>${fmtEur(a.prixAchat)}</td>
-      <td>${fmtEur(a.prixActuel)}</td>
-      <td>${fmt(a.quantite, 0)}</td>
-      <td><strong>${fmtEur(total)}</strong></td>
-      <td>${a.dividende ? fmtEur(a.dividende) : '–'}</td>
-      <td>
-        <span class="badge-pct ${badgeCls}">
-          ${fmt(pct)} %
-        </span>
-      </td>
-      <td>
-        <span class="${pvCls}">${arrow} ${fmtEur(Math.abs(pv))} <small>(${pvPct >= 0 ? '+' : ''}${fmt(pvPct)} %)</small></span>
-      </td>
-      <td>
-        <div class="actions-cell">
-          <button class="btn-icon" title="Modifier" onclick="openEditModal(${a.id})">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-            </svg>
-          </button>
-          <button class="btn-icon delete" title="Supprimer" onclick="confirmDelete(${a.id})">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="3 6 5 6 21 6"></polyline>
-              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-              <path d="M10 11v6M14 11v6"></path>
-              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
-            </svg>
-          </button>
-        </div>
-      </td>
-    </tr>`;
-  }).join('');
-}
+  statNums.forEach(n => io.observe(n));
+})();
 
-function esc(str) {
-  const d = document.createElement('div');
-  d.textContent = str;
-  return d.innerHTML;
-}
-
-/* ── Modal ouverture ──────────────────────────────────────── */
-function openAddModal() {
-  editingId = null;
-  document.getElementById('modal-title').textContent = 'Ajouter une action';
-  document.getElementById('modal-form').reset();
-  document.getElementById('summary-montant').textContent = '0,00 €';
-  document.getElementById('summary-plusvalue').textContent = '0,00 €';
-  document.getElementById('summary-plusvalue').className = 'neutral';
-  document.getElementById('modal-overlay').style.display = 'flex';
-}
-
-function openEditModal(id) {
-  const a = actions.find(x => x.id === id);
-  if (!a) return;
-  editingId = id;
-  document.getElementById('modal-title').textContent = 'Modifier l\'action';
-  document.getElementById('field-id').value          = a.id;
-  document.getElementById('field-nom').value         = a.nom;
-  document.getElementById('field-ticker').value      = a.ticker;
-  document.getElementById('field-prix-achat').value  = a.prixAchat;
-  document.getElementById('field-prix-actuel').value = a.prixActuel;
-  document.getElementById('field-quantite').value    = a.quantite;
-  document.getElementById('field-dividende').value   = a.dividende || '';
-  document.getElementById('field-pourcentage').value = a.pourcentage !== null ? a.pourcentage : '';
-  updateFormSummary();
-  document.getElementById('modal-overlay').style.display = 'flex';
-}
-
-function closeModal(e) {
-  if (e && e.target !== document.getElementById('modal-overlay')) return;
-  document.getElementById('modal-overlay').style.display = 'none';
-}
-
-/* ── Résumé en temps réel dans le formulaire ──────────────── */
-function updateFormSummary() {
-  const prixAchat  = parseFloat(document.getElementById('field-prix-achat').value)  || 0;
-  const prixActuel = parseFloat(document.getElementById('field-prix-actuel').value) || 0;
-  const quantite   = parseFloat(document.getElementById('field-quantite').value)    || 0;
-  const montant    = prixActuel * quantite;
-  const pv         = (prixActuel - prixAchat) * quantite;
-
-  document.getElementById('summary-montant').textContent = fmtEur(montant);
-
-  const pvEl = document.getElementById('summary-plusvalue');
-  const sign = pv > 0 ? '+' : '';
-  pvEl.textContent = sign + fmtEur(pv);
-  pvEl.className = pv > 0 ? 'value-positive' : pv < 0 ? 'value-negative' : 'neutral';
-}
-
-['field-prix-achat', 'field-prix-actuel', 'field-quantite'].forEach(id => {
-  document.getElementById(id)?.addEventListener('input', updateFormSummary);
+/* ── Smooth anchor scroll offset for fixed nav ───────────────── */
+document.querySelectorAll('a[href^="#"]').forEach(a => {
+  a.addEventListener('click', e => {
+    const target = document.querySelector(a.getAttribute('href'));
+    if (!target) return;
+    e.preventDefault();
+    const top = target.getBoundingClientRect().top + window.scrollY - 80;
+    window.scrollTo({ top, behavior: 'smooth' });
+  });
 });
 
-/* ── Sauvegarde ───────────────────────────────────────────── */
-function saveAction(e) {
+/* ── Contact form submit (demo) ──────────────────────────────── */
+window.handleForm = function(e) {
   e.preventDefault();
+  const btn     = document.getElementById('form-btn');
+  const success = document.getElementById('form-success');
+  const form    = document.getElementById('contact-form');
 
-  const entry = {
-    id:          editingId || nextId(),
-    nom:         document.getElementById('field-nom').value.trim(),
-    ticker:      document.getElementById('field-ticker').value.trim().toUpperCase(),
-    prixAchat:   parseFloat(document.getElementById('field-prix-achat').value),
-    prixActuel:  parseFloat(document.getElementById('field-prix-actuel').value),
-    quantite:    parseFloat(document.getElementById('field-quantite').value),
-    dividende:   parseFloat(document.getElementById('field-dividende').value) || 0,
-    pourcentage: document.getElementById('field-pourcentage').value !== ''
-                   ? parseFloat(document.getElementById('field-pourcentage').value)
-                   : null,
-  };
+  btn.innerHTML = 'Envoi en cours…';
+  btn.disabled  = true;
 
-  if (editingId !== null) {
-    const idx = actions.findIndex(a => a.id === editingId);
-    if (idx !== -1) actions[idx] = entry;
-    showToast('Action mise à jour avec succès');
-  } else {
-    actions.push(entry);
-    showToast('Action ajoutée avec succès');
-  }
+  setTimeout(() => {
+    form.querySelectorAll('input, select, textarea').forEach(f => f.value = '');
+    btn.style.display     = 'none';
+    success.style.display = 'flex';
+    setTimeout(() => {
+      btn.style.display = '';
+      success.style.display = 'none';
+      btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>Envoyer ma demande';
+      btn.disabled  = false;
+    }, 4000);
+  }, 1200);
+};
 
-  saveData();
-  closeModal();
-  refresh();
-}
+/* ── Parallax micro-effect on hero robot ─────────────────────── */
+(function initParallax() {
+  const robot = document.getElementById('robot-hero');
+  if (!robot) return;
+  window.addEventListener('mousemove', (e) => {
+    const xRel = (e.clientX / window.innerWidth  - .5) * 14;
+    const yRel = (e.clientY / window.innerHeight - .5) * 8;
+    robot.style.transform = `translate(${xRel}px, ${yRel}px)`;
+  }, { passive: true });
+})();
 
-/* ── Suppression ──────────────────────────────────────────── */
-function confirmDelete(id) {
-  const a = actions.find(x => x.id === id);
-  if (!a) return;
-  deleteTargetId = id;
-  document.getElementById('confirm-name').textContent = `${a.nom} (${a.ticker})`;
-  document.getElementById('confirm-overlay').style.display = 'flex';
-  document.getElementById('confirm-delete-btn').onclick = () => deleteAction(id);
-}
-
-function closeConfirm(e) {
-  if (e && e.target !== document.getElementById('confirm-overlay')) return;
-  document.getElementById('confirm-overlay').style.display = 'none';
-}
-
-function deleteAction(id) {
-  actions = actions.filter(a => a.id !== id);
-  saveData();
-  closeConfirm();
-  showToast('Action supprimée');
-  refresh();
-}
-
-/* ── Toast ────────────────────────────────────────────────── */
-function showToast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2800);
-}
-
-/* ── Fermeture modale avec Escape ─────────────────────────── */
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    closeModal();
-    closeConfirm();
-  }
-});
-
-/* ── Refresh global ───────────────────────────────────────── */
-function refresh() {
-  updateStats();
-  renderTable();
-}
-
-/* ── Init ─────────────────────────────────────────────────── */
-refresh();
+/* ── Testimonials infinite scroll pause on hover ─────────────── */
+(function initTestiInteract() {
+  const inner = document.getElementById('testimonials-inner');
+  if (!inner) return;
+  const track = document.getElementById('testimonials-track');
+  track?.addEventListener('mouseenter', () => inner.style.animationPlayState = 'paused');
+  track?.addEventListener('mouseleave', () => inner.style.animationPlayState = '');
+})();
