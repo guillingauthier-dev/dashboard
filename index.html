@@ -665,14 +665,106 @@ function updatePendingBadge(){
   if(badge){ badge.hidden = n===0; badge.textContent = n; }
 }
 
+/* ── Écriture directe dans Google Sheets ─────────────────────
+   Les saisies (retours chantier, nouveaux clients) sont écrites
+   dans GUILLIN_PAYSAGES_2026 via le connecteur Google Sheets de la
+   personne qui utilise le tableau de bord (capacité « mcp » de
+   l'artifact). Sans connecteur, on retombe sur l'ancien JSON à copier.
+──────────────────────────────────────────────────────────── */
+const GS_SERVER = 'Google Sheets';
+const GS_SHEET_ID = '1rFXD13hS3AaK9cDG0pWtupU1qQ6_DtzCCHhkWIBMU_E'; // GUILLIN_PAYSAGES_2026
+const GS_TABS = {
+  retours: { key:'gp_pending_retour_2026',  range:"'Saisies Retours'!A1",
+    row: r => [frDate(r.ts), r.id||'', r.client||'', r.presta||'', r.heures||0, r.equipe||'', r.termine?'Oui':'Non', r.remarques||'', r.problemes||'', r.ts||''] },
+  clients: { key:'gp_pending_clients_2026', range:"'Saisies Clients'!A1",
+    row: c => [frDate(c.ts), c.nom||'', c.type||'', c.zone||'', c.email||'', c.tel||'', c.adresse||'', c.notes||'', c.ts||''] },
+};
+let _gsBusy = false;
+function frDate(ts){ const d=ts?new Date(ts):new Date(); return isNaN(d)?'':d.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}); }
+function readList(k){ try{ return JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){ return []; } }
+function gsErrorText(e){
+  switch(e && e.code){
+    case 'server_not_connected': return 'Connecteur Google Sheets absent : ajoutez-le dans claude.ai → Paramètres → Connecteurs.';
+    case 'needs_reauth':        return 'Connexion Google expirée : reconnectez Google Sheets dans claude.ai → Paramètres → Connecteurs.';
+    case 'not_in_manifest':     return 'Accès à Google Sheets refusé pour cette page.';
+    case 'tool_error':          return 'Google Sheets a refusé l\'écriture : '+(e.message||'erreur inconnue');
+    case 'server_unavailable':  return 'Google Sheets ne répond pas. Les saisies restent en attente, réessayez plus tard.';
+    default:                    return 'Écriture impossible ('+((e&&e.code)||'erreur')+'). Les saisies restent en attente.';
+  }
+}
+function setSyncLabel(txt){ const l=$('sync-label'); if(l) l.textContent=txt; }
+
+// Écrit toutes les saisies en attente. silent=true : pas de fenêtre en cas d'échec
+// (appel juste après une saisie). Renvoie true si tout est parti.
+async function writePendingToSheets(silent){
+  if(_gsBusy) return false;
+  const mcp = window.claude ? await claude.use('mcp').catch(()=>null) : null;
+  if(!mcp){ if(!silent) showSyncModal(); return false; }
+  _gsBusy = true; setSyncLabel('Envoi vers Sheets…');
+  let ok = true, sent = 0, errMsg = '';
+  try{
+    for(const name of Object.keys(GS_TABS)){
+      const t = GS_TABS[name];
+      const items = readList(t.key);
+      if(!items.length) continue;
+      try{
+        await mcp.callTool(GS_SERVER, 'append_values', {
+          spreadsheetId: GS_SHEET_ID, range: t.range, values: items.map(t.row)
+        }, { cache:false });
+        // Retire seulement ce qui a été envoyé (une saisie a pu arriver entre-temps)
+        const sentTs = new Set(items.map(i=>i.ts));
+        localStorage.setItem(t.key, JSON.stringify(readList(t.key).filter(i=>!sentTs.has(i.ts))));
+        sent += items.length;
+      }catch(e){
+        ok = false; errMsg = gsErrorText(e);
+        if(['server_not_connected','needs_reauth','not_in_manifest','not_granted','capability_disabled','blocked_by_policy'].includes(e&&e.code)) break;
+      }
+    }
+  } finally {
+    _gsBusy = false;
+    updateOnline(); updatePendingBadge(); renderNCPending();
+  }
+  if(ok && sent) toast('✓ '+sent+' saisie(s) écrite(s) dans Google Sheets');
+  if(!ok){ if(silent) toast(errMsg+' (en attente)', true); else showSyncError(errMsg); }
+  return ok;
+}
+
+function toast(msg, warn){
+  let t=$('gs-toast');
+  if(!t){ t=document.createElement('div'); t.id='gs-toast'; t.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:10000;padding:10px 16px;border-radius:8px;font-size:.85rem;max-width:90vw;box-shadow:0 4px 16px rgba(0,0,0,.3)'; document.body.appendChild(t); }
+  t.style.background = warn ? '#7a5a00' : '#2d6a4f'; t.style.color='#fff';
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(t._h); t._h = setTimeout(()=>{ t.hidden = true; }, warn?6000:3000);
+}
+function showSyncError(msg){
+  let modal = $('sync-modal');
+  if(!modal){ modal=document.createElement('div'); modal.id='sync-modal'; modal.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px'; document.body.appendChild(modal); }
+  const wrap=document.createElement('div');
+  wrap.style.cssText='background:var(--bg-card,#1b2a1e);border:1px solid #2d6a4f;border-radius:12px;padding:24px;max-width:520px;width:100%';
+  const h=document.createElement('h3'); h.style.cssText='margin:0 0 8px;color:var(--color-fg)'; h.textContent='Synchronisation Google Sheets';
+  const p=document.createElement('p'); p.style.cssText='margin:0 0 12px;color:var(--color-fg-muted);font-size:.9rem'; p.textContent=msg;
+  const row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+  const retry=document.createElement('button'); retry.className='btn btn-primary'; retry.textContent='Réessayer'; retry.onclick=()=>{ modal.remove(); writePendingToSheets(false); };
+  const json=document.createElement('button'); json.className='btn'; json.textContent='Copier le JSON (secours)'; json.onclick=()=>{ modal.remove(); showSyncModal(); };
+  const close=document.createElement('button'); close.className='btn'; close.textContent='Fermer'; close.onclick=()=>modal.remove();
+  row.append(retry,json,close); wrap.append(h,p,row);
+  modal.innerHTML=''; modal.appendChild(wrap);
+}
+
 function syncPending(){
-  if(!_online){ alert('Vous êtes hors ligne. La synchronisation se fera automatiquement au retour en ligne.'); return; }
+  if(!_online){ toast('Vous êtes hors ligne. Les saisies restent en attente et partiront au prochain clic sur la synchronisation.', true); return; }
+  const total = readList(GS_TABS.retours.key).length + readList(GS_TABS.clients.key).length;
+  if(total===0){ toast('Aucune saisie en attente.'); return; }
+  writePendingToSheets(false);
+}
+
+function showSyncModal(){
   let retours=[];
   try{ retours=JSON.parse(localStorage.getItem('gp_pending_retour_2026')||'[]'); }catch(e){}
   let clients=[];
   try{ clients=JSON.parse(localStorage.getItem('gp_pending_clients_2026')||'[]'); }catch(e){}
   const total = retours.length + clients.length;
-  if(total===0){ alert('Aucune donnée en attente de synchronisation.'); return; }
+  if(total===0){ toast('Aucune saisie en attente.'); return; }
   window._syncPayload = JSON.stringify({retours, clients, ts: new Date().toISOString()}, null, 2);
   let modal = document.getElementById('sync-modal');
   if(!modal){
@@ -684,7 +776,7 @@ function syncPending(){
   const countStr = `${total} élément(s) — ${retours.length} retour(s) chantier, ${clients.length} client(s)`;
   const wrap = document.createElement('div');
   wrap.style.cssText = 'background:var(--bg-card,#1b2a1e);border:1px solid #2d6a4f;border-radius:12px;padding:24px;max-width:600px;width:100%;max-height:80vh;overflow-y:auto';
-  wrap.innerHTML = `<h3 style="margin:0 0 8px;color:var(--color-fg)">Synchronisation Google Sheets</h3><p style="margin:0 0 4px;color:var(--color-fg-muted);font-size:.88rem">${countStr}</p><p style="margin:0 0 12px;color:var(--color-fg-muted);font-size:.82rem">Copiez ce JSON et collez-le dans la conversation Claude → Claude mettra à jour Google Sheets.</p>`;
+  wrap.innerHTML = `<h3 style="margin:0 0 8px;color:var(--color-fg)">Synchronisation Google Sheets</h3><p style="margin:0 0 4px;color:var(--color-fg-muted);font-size:.88rem">${countStr}</p><p style="margin:0 0 12px;color:var(--color-fg-muted);font-size:.82rem">L'écriture directe dans Google Sheets n'est pas disponible ici. Copiez ce JSON et collez-le dans la conversation Claude → Claude mettra à jour Google Sheets.</p>`;
   const ta = document.createElement('textarea');
   ta.id = 'sync-payload-ta';
   ta.readOnly = true;
@@ -1132,10 +1224,11 @@ function saveNewClient(){
     const list=JSON.parse(localStorage.getItem('gp_pending_clients_2026')||'[]');
     list.push(client);
     localStorage.setItem('gp_pending_clients_2026',JSON.stringify(list));
-    showMsg('nc-msg','ok','Client enregistré localement');
+    showMsg('nc-msg','ok','Client enregistré');
     resetNCForm();
     renderNCPending();
     updatePendingBadge();
+    if(_online) writePendingToSheets(true);
   }catch(e){ showMsg('nc-msg','err','Erreur sauvegarde locale'); }
 }
 function resetNCForm(){
@@ -1261,7 +1354,8 @@ window.saveRetour = function(termine){
     localStorage.setItem('gp_pending_retour_2026',JSON.stringify(list));
     closeRetour();
     updatePendingBadge();
-  }catch(e){ alert('Erreur sauvegarde locale'); }
+    if(_online) writePendingToSheets(true);
+  }catch(e){ toast('Erreur de sauvegarde locale', true); }
 };
 
 /* ═══════════════════════════════════════════════════════════
