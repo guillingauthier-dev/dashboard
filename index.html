@@ -667,8 +667,53 @@ function updatePendingBadge(){
 
 function syncPending(){
   if(!_online){ alert('Vous êtes hors ligne. La synchronisation se fera automatiquement au retour en ligne.'); return; }
-  updatePendingBadge();
-  alert('Synchronisation lancée. Les données seront envoyées vers Google Sheets.');
+  let retours=[];
+  try{ retours=JSON.parse(localStorage.getItem('gp_pending_retour_2026')||'[]'); }catch(e){}
+  let clients=[];
+  try{ clients=JSON.parse(localStorage.getItem('gp_pending_clients_2026')||'[]'); }catch(e){}
+  const total = retours.length + clients.length;
+  if(total===0){ alert('Aucune donnée en attente de synchronisation.'); return; }
+  window._syncPayload = JSON.stringify({retours, clients, ts: new Date().toISOString()}, null, 2);
+  let modal = document.getElementById('sync-modal');
+  if(!modal){
+    modal = document.createElement('div');
+    modal.id = 'sync-modal';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+    document.body.appendChild(modal);
+  }
+  const countStr = `${total} élément(s) — ${retours.length} retour(s) chantier, ${clients.length} client(s)`;
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'background:var(--bg-card,#1b2a1e);border:1px solid #2d6a4f;border-radius:12px;padding:24px;max-width:600px;width:100%;max-height:80vh;overflow-y:auto';
+  wrap.innerHTML = `<h3 style="margin:0 0 8px;color:var(--color-fg)">Synchronisation Google Sheets</h3><p style="margin:0 0 4px;color:var(--color-fg-muted);font-size:.88rem">${countStr}</p><p style="margin:0 0 12px;color:var(--color-fg-muted);font-size:.82rem">Copiez ce JSON et collez-le dans la conversation Claude → Claude mettra à jour Google Sheets.</p>`;
+  const ta = document.createElement('textarea');
+  ta.id = 'sync-payload-ta';
+  ta.readOnly = true;
+  ta.style.cssText = 'width:100%;height:180px;background:#0d1f10;color:#74c69d;border:1px solid #2d6a4f;border-radius:6px;padding:8px;font-size:.75rem;font-family:monospace;box-sizing:border-box;resize:vertical';
+  ta.value = window._syncPayload;
+  wrap.appendChild(ta);
+  const btnRow = document.createElement('div');
+  btnRow.style.cssText = 'display:flex;gap:8px;margin-top:12px;flex-wrap:wrap';
+  const copyBtn = document.createElement('button');
+  copyBtn.className = 'btn btn-primary';
+  copyBtn.textContent = 'Copier pour Claude';
+  copyBtn.onclick = function(){
+    navigator.clipboard.writeText(window._syncPayload).then(()=>{ copyBtn.textContent='✓ Copié!'; setTimeout(()=>copyBtn.textContent='Copier pour Claude',2000); }).catch(()=>{ ta.select(); document.execCommand('copy'); copyBtn.textContent='✓ Copié!'; setTimeout(()=>copyBtn.textContent='Copier pour Claude',2000); });
+  };
+  const doneBtn = document.createElement('button');
+  doneBtn.className = 'btn btn-primary';
+  doneBtn.style.background = '#52b788';
+  doneBtn.textContent = 'Marquer synchronisé';
+  doneBtn.onclick = function(){ localStorage.removeItem('gp_pending_retour_2026'); localStorage.removeItem('gp_pending_clients_2026'); updatePendingBadge(); document.getElementById('sync-modal').remove(); };
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'btn';
+  closeBtn.textContent = 'Fermer';
+  closeBtn.onclick = function(){ document.getElementById('sync-modal').remove(); };
+  btnRow.appendChild(copyBtn);
+  btnRow.appendChild(doneBtn);
+  btnRow.appendChild(closeBtn);
+  wrap.appendChild(btnRow);
+  modal.innerHTML = '';
+  modal.appendChild(wrap);
 }
 
 /* ── Hour alert ──────────────────────────────────────────── */
