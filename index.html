@@ -1,214 +1,1362 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pilotage Portefeuille</title>
-  <link rel="stylesheet" href="style.css" />
-</head>
-<body>
-  <header class="header">
-    <div class="header-inner">
-      <div class="logo">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-        </svg>
-        <span>Pilotage Portefeuille</span>
-      </div>
-      <button class="btn-add" onclick="openAddModal()">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-        Ajouter une action
-      </button>
+<meta name="dash-form" content="dashboard">
+<title>Guillin Paysages — Tableau de bord 2026</title>
+
+<style>
+/* ── Reset & tokens ─────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --gp-forest:#081c15;--gp-dark:#1b4332;--gp-mid:#2d6a4f;
+  --gp-leaf:#40916c;--gp-sage:#52b788;--gp-mint:#74c69d;--gp-gold:#f4a261;
+  --sb-w:216px;
+  font-family:var(--font-anthropic-sans,system-ui,sans-serif);
+}
+
+/* ── Layout ─────────────────────────────────────────────── */
+#layout{display:flex;min-height:100vh}
+#sidebar{
+  width:var(--sb-w);position:fixed;top:0;left:0;bottom:0;
+  background:var(--gp-forest);display:flex;flex-direction:column;
+  overflow-y:auto;z-index:100;
+}
+#main{margin-left:var(--sb-w);min-height:100vh;background:var(--color-bg,#fff)}
+.page{display:none;padding:1.5rem;max-width:1180px}
+.page.active{display:block}
+
+/* ── Sidebar ────────────────────────────────────────────── */
+.sb-brand{padding:1rem .75rem .5rem;display:flex;align-items:center;gap:.6rem;border-bottom:1px solid rgba(255,255,255,.08)}
+.sb-logo{width:34px;height:34px;background:linear-gradient(135deg,var(--gp-dark),var(--gp-leaf));border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.sb-brand-txt{font-size:.8rem;font-weight:600;color:rgba(255,255,255,.9);line-height:1.25}
+.sb-brand-sub{font-size:.65rem;color:rgba(255,255,255,.45);display:block}
+.sb-nav{flex:1;padding:.5rem 0}
+.sb-nav-item{
+  display:flex;align-items:center;gap:.7rem;padding:.55rem .75rem;
+  color:rgba(255,255,255,.65);font-size:.82rem;cursor:pointer;
+  border-radius:6px;margin:.1rem .4rem;text-decoration:none;
+  transition:background .15s,color .15s;
+}
+.sb-nav-item:hover{background:rgba(255,255,255,.07);color:rgba(255,255,255,.9)}
+.sb-nav-item.active{background:rgba(64,145,108,.22);color:var(--gp-mint)}
+.sb-nav-item svg{flex-shrink:0;opacity:.7}
+.sb-nav-item.active svg{opacity:1}
+.sb-nav-sep{height:1px;background:rgba(255,255,255,.08);margin:.35rem .75rem}
+.sb-footer{padding:.75rem;border-top:1px solid rgba(255,255,255,.08)}
+
+/* Mode toggle */
+.sb-mode{display:flex;background:rgba(255,255,255,.07);border-radius:6px;padding:3px;gap:3px;margin-bottom:.5rem}
+.sb-mode-btn{flex:1;text-align:center;padding:.35rem;border-radius:4px;font-size:.72rem;color:rgba(255,255,255,.55);cursor:pointer;transition:all .15s}
+.sb-mode-btn.active{background:var(--gp-mid);color:#fff;font-weight:600}
+
+/* Sync badge */
+.sb-sync{display:flex;align-items:center;gap:.5rem;padding:.35rem .6rem;border-radius:6px;font-size:.72rem;cursor:pointer}
+.sb-sync.online{color:var(--gp-mint)}
+.sb-sync.offline{color:var(--gp-gold)}
+.sb-sync .sync-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.sb-sync.online .sync-dot{background:var(--gp-mint)}
+.sb-sync.offline .sync-dot{background:var(--gp-gold);animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.sb-pending-badge{background:var(--gp-gold);color:#081c15;font-size:.65rem;font-weight:700;padding:1px 6px;border-radius:999px;margin-left:auto}
+
+/* Admin-only elements */
+.admin-only{display:none}
+.mode-admin .admin-only{display:flex}
+.salaried-only{display:none}
+.mode-salaried .salaried-only{display:flex}
+
+/* ── Page header ────────────────────────────────────────── */
+.pg-hdr{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1.25rem}
+.pg-title{font-size:1.1rem;font-weight:600;color:var(--color-fg)}
+.pg-sub{font-size:.75rem;color:var(--color-fg-muted)}
+
+/* ── KPI tiles ──────────────────────────────────────────── */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1rem;margin-bottom:1.25rem}
+.kpi-tile{background:var(--color-panel);border:1px solid var(--color-border-line);border-top:3px solid var(--kpi-ac,var(--gp-leaf));border-radius:8px;padding:1.25rem 1rem;cursor:pointer}
+.kpi-label{font-size:.72rem;color:var(--color-fg-muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:.25rem}
+.kpi-num{font-family:var(--font-anthropic-serif,Georgia,serif);font-size:1.6rem;font-weight:400;font-variant-numeric:tabular-nums;line-height:1.1;color:var(--color-fg)}
+.kpi-hint{font-size:.7rem;color:var(--color-fg-muted);margin-top:.2rem}
+.t-ca{--kpi-ac:var(--gp-leaf)}.t-fact{--kpi-ac:#22c55e}.t-reste{--kpi-ac:#f59e0b}.t-taux{--kpi-ac:var(--gp-mid)}
+
+/* ── Progress bar ───────────────────────────────────────── */
+.prog-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:8px;padding:1.25rem;margin-bottom:1.25rem}
+.prog-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:.75rem}
+.prog-title{font-size:.875rem;font-weight:600}
+.prog-pct{font-family:var(--font-anthropic-serif,Georgia,serif);font-size:1.1rem;font-variant-numeric:tabular-nums;color:var(--gp-leaf)}
+.prog-track{height:10px;background:var(--color-border-line);border-radius:999px;overflow:hidden}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--gp-dark),var(--gp-leaf));border-radius:999px;width:0;transition:width 1.2s cubic-bezier(.4,0,.2,1)}
+.prog-labels{display:flex;justify-content:space-between;margin-top:.5rem;font-size:.7rem;color:var(--color-fg-muted)}
+
+/* ── Pagination ─────────────────────────────────────────── */
+.pg-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-top:.75rem;font-size:.75rem;color:var(--color-fg-muted)}
+.pg-sizes{display:flex;gap:.3rem}
+.pg-size-btn{padding:.2rem .55rem;border:1px solid var(--color-border-line);border-radius:4px;background:transparent;color:var(--color-fg-muted);cursor:pointer;font-size:.72rem}
+.pg-size-btn.active{background:var(--gp-mid);color:#fff;border-color:var(--gp-mid)}
+.pg-nav{display:flex;gap:.3rem;align-items:center}
+.pg-btn{padding:.2rem .55rem;border:1px solid var(--color-border-line);border-radius:4px;background:transparent;color:var(--color-fg);cursor:pointer;font-size:.72rem}
+.pg-btn:disabled{opacity:.35;cursor:default}
+.pg-info{color:var(--color-fg-muted);font-size:.72rem;white-space:nowrap}
+
+/* ── Charts & cards ─────────────────────────────────────── */
+.charts-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;margin-bottom:1.25rem}
+.chart-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:8px;padding:1.25rem;overflow:hidden}
+.chart-h{margin:0 0 1rem;font-size:.875rem;font-weight:600}
+.chart-svg{width:100%;display:block;overflow:visible}
+.table-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:8px;padding:1.25rem;margin-bottom:1.25rem}
+.tbl-top{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.5rem;margin-bottom:.75rem}
+.tbl-heading{font-size:.875rem;font-weight:600}
+.cnt{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.72rem;background:var(--color-border-line);color:var(--color-fg-muted);margin-left:.4rem}
+.tbl-controls{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.75rem}
+.tbl-controls .dash-select,.tbl-controls input{min-width:140px;flex:1}
+.tbl-wrap{overflow-x:auto}
+
+/* ── Tables ─────────────────────────────────────────────── */
+.gp-tbl{width:100%;border-collapse:collapse;font-size:.875rem}
+.gp-tbl th{text-align:left;padding:.4rem .9rem;font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;color:var(--color-fg-muted);border-bottom:2px solid var(--color-border-line);white-space:nowrap}
+.gp-tbl th.r,.gp-tbl td.r{text-align:right}
+.gp-tbl td{padding:.4rem .9rem;border-bottom:1px solid var(--color-border-line)}
+.gp-tbl tr:last-child td{border-bottom:none}
+.gp-tbl tbody tr:hover{background:color-mix(in srgb,var(--color-fg) 4%,transparent)}
+
+/* ── Badges ─────────────────────────────────────────────── */
+.bdg{display:inline-block;padding:1px 7px;border-radius:999px;font-size:.7rem;font-weight:600;white-space:nowrap}
+.bdg-ok{background:color-mix(in srgb,#22c55e 15%,transparent);color:#22c55e}
+.bdg-warn{background:color-mix(in srgb,#f59e0b 15%,transparent);color:#f59e0b}
+.bdg-muted{background:color-mix(in srgb,var(--color-fg-muted,#999) 15%,transparent);color:var(--color-fg-muted)}
+.bdg-leaf{background:color-mix(in srgb,var(--gp-leaf) 15%,transparent);color:var(--gp-leaf)}
+.bdg-gold{background:color-mix(in srgb,var(--gp-gold) 15%,transparent);color:#c05621}
+.bdg-red{background:color-mix(in srgb,#ef4444 15%,transparent);color:#dc2626}
+
+/* ── Zone badges ────────────────────────────────────────── */
+.zone-bdg{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.7rem;font-weight:700;letter-spacing:.05em;color:#fff}
+.zone-A{background:#081c15}.zone-B{background:#1b4332}.zone-C{background:#40916c}
+.zone-D{background:#74c69d;color:#081c15}.zone-E{background:var(--gp-gold);color:#081c15}.zone-Q{background:#aaa}
+
+/* ── Hour alert ─────────────────────────────────────────── */
+.hours-orange{background:color-mix(in srgb,#f59e0b 12%,transparent);color:#b45309}
+.hours-red{background:color-mix(in srgb,#ef4444 12%,transparent);color:#dc2626}
+
+/* ── Home grid ──────────────────────────────────────────── */
+.home-grid{display:grid;grid-template-columns:1fr 1.3fr .9fr;gap:1rem}
+@media(max-width:900px){.home-grid{grid-template-columns:1fr}}
+.home-col{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:8px;padding:1.25rem}
+.home-col-h{font-size:.875rem;font-weight:600;margin-bottom:.75rem;color:var(--color-fg)}
+.map-placeholder{background:color-mix(in srgb,var(--gp-leaf) 8%,var(--color-panel));border:2px dashed color-mix(in srgb,var(--gp-leaf) 30%,transparent);border-radius:6px;padding:2rem 1rem;text-align:center;color:var(--color-fg-muted);font-size:.8rem}
+.map-placeholder svg{margin-bottom:.5rem;opacity:.4}
+.chantier-item{display:flex;align-items:center;gap:.6rem;padding:.5rem 0;border-bottom:1px solid var(--color-border-line)}
+.chantier-item:last-child{border-bottom:none}
+.chantier-prio{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.65rem;font-weight:700;color:#fff;flex-shrink:0}
+.prio-1{background:#ef4444}.prio-2{background:var(--gp-leaf)}.prio-3{background:var(--color-fg-muted)}
+.chantier-info{flex:1;min-width:0}
+.chantier-client{font-size:.82rem;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chantier-presta{font-size:.7rem;color:var(--color-fg-muted)}
+.chantier-h{font-size:.72rem;white-space:nowrap}
+.fin-tile{padding:.6rem 0;border-bottom:1px solid var(--color-border-line);cursor:pointer}
+.fin-tile:last-child{border-bottom:none}
+.fin-tile:hover{opacity:.8}
+.fin-tile-label{font-size:.7rem;color:var(--color-fg-muted);text-transform:uppercase;letter-spacing:.04em}
+.fin-tile-val{font-family:var(--font-anthropic-serif,Georgia,serif);font-size:1.3rem;font-variant-numeric:tabular-nums;color:var(--color-fg)}
+
+/* ── Retour chantier modal ──────────────────────────────── */
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:200;display:flex;align-items:center;justify-content:center;padding:1rem}
+.modal-backdrop.hidden{display:none}
+.modal-box{background:var(--color-panel);border-radius:10px;width:100%;max-width:500px;padding:1.5rem;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.modal-box h3{font-size:1rem;font-weight:600;margin-bottom:1rem}
+.modal-close{float:right;background:none;border:none;cursor:pointer;font-size:1.2rem;color:var(--color-fg-muted);line-height:1}
+.modal-hour-row{display:flex;gap:.6rem;align-items:flex-end}
+.modal-hour-row input{flex:1}
+.hour-alert-banner{padding:.5rem .75rem;border-radius:6px;font-size:.8rem;margin-bottom:.75rem;display:none}
+.hour-alert-banner.show{display:block}
+
+/* ── Form ───────────────────────────────────────────────── */
+.form-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:8px;padding:1.25rem;margin-bottom:1.25rem}
+.form-card h2{margin:0 0 1rem;font-size:.875rem;font-weight:600}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem}
+.form-field{display:flex;flex-direction:column;gap:.3rem}
+.form-field label{font-size:.7rem;color:var(--color-fg-muted);font-weight:500;text-transform:uppercase;letter-spacing:.04em}
+.form-field input,.form-field select,.form-field textarea{background:var(--color-bg,var(--color-panel));border:1px solid var(--color-border-line);border-radius:6px;padding:.4rem .7rem;font-size:.875rem;color:var(--color-fg);width:100%}
+.form-field textarea{resize:vertical;min-height:70px}
+.form-field input:focus,.form-field select:focus,.form-field textarea:focus{outline:2px solid var(--gp-leaf);outline-offset:-1px}
+.form-row-full{grid-column:1/-1}
+.form-actions{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.75rem}
+.btn{padding:.45rem 1rem;border-radius:6px;font-size:.875rem;font-weight:500;border:none;cursor:pointer;transition:opacity .15s;line-height:1.4}
+.btn:hover{opacity:.85}
+.btn-primary{background:var(--gp-mid);color:#fff}
+.btn-ghost{background:transparent;border:1px solid var(--color-border-line);color:var(--color-fg)}
+.btn-sm{padding:.3rem .75rem;font-size:.72rem}
+.btn-danger{background:#dc2626;color:#fff}
+.form-msg{font-size:.72rem;padding:.35rem .8rem;border-radius:6px;display:none}
+.form-msg.ok{background:color-mix(in srgb,#22c55e 12%,transparent);color:#22c55e;display:block}
+.form-msg.err{background:color-mix(in srgb,#f59e0b 12%,transparent);color:#f59e0b;display:block}
+
+/* ── Pending queue ──────────────────────────────────────── */
+.pending-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-left:3px solid var(--gp-gold);border-radius:8px;padding:1.25rem;margin-bottom:1.25rem}
+.pending-card h3{margin:0 0 .75rem;font-size:.875rem;font-weight:600}
+.pending-item{display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;padding:.5rem 0;border-bottom:1px solid var(--color-border-line)}
+.pending-item:last-child{border-bottom:none}
+.pending-info{flex:1;min-width:0}
+.pending-name{font-weight:500;font-size:.875rem}
+.pending-meta{font-size:.7rem;color:var(--color-fg-muted)}
+
+/* ── Misc ───────────────────────────────────────────────── */
+.gp-sep{border:none;border-top:2px solid var(--color-border-line);margin:.5rem 0}
+.section-title{font-size:1rem;font-weight:600;display:flex;align-items:center;gap:.6rem;margin-bottom:1rem}
+.section-title .sec-badge{font-size:.7rem;font-weight:400;color:var(--color-fg-muted);background:var(--color-border-line);padding:2px 8px;border-radius:999px}
+.notice{font-size:.75rem;color:var(--color-fg-muted);padding:.5rem 1rem;background:var(--color-panel);border:1px solid var(--color-border-line);border-left:3px solid var(--gp-leaf);border-radius:8px;line-height:1.6;margin-bottom:1rem}
+.empty-state{text-align:center;padding:2rem;color:var(--color-fg-muted);font-size:.875rem}
+.presta-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:.5rem;margin-bottom:1.25rem}
+.presta-chip{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:6px;padding:.5rem .75rem;font-size:.8rem;display:flex;align-items:center;gap:.5rem}
+.presta-chip::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--gp-leaf);flex-shrink:0}
+@media(max-width:680px){
+  #sidebar{transform:translateX(-100%)}
+  #main{margin-left:0}
+  .page{padding:1rem}
+}
+</style>
+
+<!-- ═══════════════════════════════════════════════════════
+     SIDEBAR
+════════════════════════════════════════════════════════ -->
+<div id="layout">
+<nav id="sidebar">
+  <div class="sb-brand">
+    <div class="sb-logo" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 22 22" fill="none">
+        <path d="M11 2C7 2 4 5.5 4 9c0 4.5 4 7.5 7 9.5 3-2 7-5 7-9.5 0-3.5-3-7-7-7z" fill="rgba(255,255,255,.25)"/>
+        <path d="M11 7v7M8.5 10l2.5-3 2.5 3" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
     </div>
-  </header>
-
-  <main class="main">
-
-    <!-- Pilotage Cards -->
-    <section class="pilotage">
-      <h2 class="section-title">Pilotage</h2>
-      <div class="cards">
-        <div class="card card-blue">
-          <div class="card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-              <line x1="8" y1="21" x2="16" y2="21"></line>
-              <line x1="12" y1="17" x2="12" y2="21"></line>
-            </svg>
-          </div>
-          <div class="card-info">
-            <span class="card-label">Total actions en cours</span>
-            <span class="card-value" id="stat-total-actions">0</span>
-          </div>
-        </div>
-        <div class="card card-green">
-          <div class="card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="12" y1="1" x2="12" y2="23"></line>
-              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-            </svg>
-          </div>
-          <div class="card-info">
-            <span class="card-label">Prix d'achat total investi</span>
-            <span class="card-value" id="stat-prix-achat">0,00 €</span>
-          </div>
-        </div>
-        <div class="card card-purple">
-          <div class="card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-            </svg>
-          </div>
-          <div class="card-info">
-            <span class="card-label">Montant total du portefeuille</span>
-            <span class="card-value" id="stat-montant-total">0,00 €</span>
-          </div>
-        </div>
-        <div class="card card-orange">
-          <div class="card-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
-              <polyline points="17 6 23 6 23 12"></polyline>
-            </svg>
-          </div>
-          <div class="card-info">
-            <span class="card-label">Dividendes annuels estimés</span>
-            <span class="card-value" id="stat-dividendes">0,00 €</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Table des actions -->
-    <section class="table-section">
-      <div class="table-header">
-        <h2 class="section-title">Actions du portefeuille</h2>
-        <div class="table-search">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <input type="text" id="search-input" placeholder="Rechercher (nom, ticker…)" oninput="renderTable()" />
-        </div>
-      </div>
-
-      <div class="table-wrapper">
-        <table class="table" id="stocks-table">
-          <thead>
-            <tr>
-              <th>Nom</th>
-              <th>Ticker</th>
-              <th>Prix d'achat unitaire</th>
-              <th>Prix actuel unitaire</th>
-              <th>Quantité</th>
-              <th>Montant total</th>
-              <th>Dividende / action</th>
-              <th>Pourcentage</th>
-              <th>+/- Value</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="table-body">
-          </tbody>
-        </table>
-        <div class="empty-state" id="empty-state" style="display:none">
-          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" stroke-width="1.5">
-            <path d="M3 3h18v18H3z"></path>
-            <path d="M9 9h6M9 12h6M9 15h4"></path>
-          </svg>
-          <p>Aucune action dans le portefeuille.<br/>Cliquez sur <strong>Ajouter une action</strong> pour commencer.</p>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- Modal Ajout / Modification -->
-  <div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)">
-    <div class="modal" id="modal">
-      <div class="modal-header">
-        <h3 id="modal-title">Modifier l'action</h3>
-        <button class="modal-close" onclick="closeModal()">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-      <form id="modal-form" onsubmit="saveAction(event)">
-        <input type="hidden" id="field-id" />
-        <div class="form-grid">
-          <div class="form-group">
-            <label for="field-nom">Nom de l'action</label>
-            <input type="text" id="field-nom" placeholder="ex: Apple Inc." required />
-          </div>
-          <div class="form-group">
-            <label for="field-ticker">Ticker</label>
-            <input type="text" id="field-ticker" placeholder="ex: AAPL" required />
-          </div>
-          <div class="form-group">
-            <label for="field-prix-achat">Prix d'achat unitaire (€)</label>
-            <input type="number" id="field-prix-achat" placeholder="0.00" step="0.01" min="0" required />
-          </div>
-          <div class="form-group">
-            <label for="field-prix-actuel">Prix actuel unitaire (€)</label>
-            <input type="number" id="field-prix-actuel" placeholder="0.00" step="0.01" min="0" required />
-          </div>
-          <div class="form-group">
-            <label for="field-quantite">Quantité d'actions</label>
-            <input type="number" id="field-quantite" placeholder="0" min="0" step="1" required />
-          </div>
-          <div class="form-group">
-            <label for="field-dividende">Dividende par action (€/an)</label>
-            <input type="number" id="field-dividende" placeholder="0.00" step="0.01" min="0" />
-          </div>
-          <div class="form-group form-group-full">
-            <label for="field-pourcentage">Pourcentage du portefeuille (%)</label>
-            <input type="number" id="field-pourcentage" placeholder="0.00" step="0.01" min="0" max="100" />
-            <span class="form-hint">Laissez vide pour calcul automatique</span>
-          </div>
-        </div>
-        <div class="form-summary" id="form-summary">
-          <span class="summary-item">
-            Montant total : <strong id="summary-montant">0,00 €</strong>
-          </span>
-          <span class="summary-item">
-            +/- Value : <strong id="summary-plusvalue" class="neutral">0,00 €</strong>
-          </span>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-cancel" onclick="closeModal()">Annuler</button>
-          <button type="submit" class="btn-save">Enregistrer</button>
-        </div>
-      </form>
+    <div>
+      <div class="sb-brand-txt">Guillin Paysages</div>
+      <span class="sb-brand-sub">Tableau de bord 2026</span>
     </div>
   </div>
 
-  <!-- Toast notification -->
-  <div class="toast" id="toast"></div>
+  <div class="sb-nav">
+    <a class="sb-nav-item active" onclick="showPage('accueil')" href="#accueil">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 6.5L8 2l6 4.5V14a1 1 0 01-1 1H3a1 1 0 01-1-1V6.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 15V9h4v6" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      Accueil
+    </a>
+    <a class="sb-nav-item" onclick="showPage('planning')" href="#planning">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5 1v3M11 1v3M2 7h12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Planning
+    </a>
+    <a class="sb-nav-item" onclick="showPage('crm')" href="#crm">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      CRM Clients
+    </a>
+    <a class="sb-nav-item admin-only" onclick="showPage('finance')" href="#finance">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="4" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.4"/><path d="M5 4V3a1 1 0 011-1h4a1 1 0 011 1v1M8 9v2M6 10h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Finance
+    </a>
+    <a class="sb-nav-item admin-only" onclick="showPage('facturation')" href="#facturation">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 2h8a1 1 0 011 1v11l-2-1.5L9 14l-1-1.5L7 14l-2-1.5L3 14V3a1 1 0 011-1z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 6h4M6 9h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Facturation
+    </a>
+    <div class="sb-nav-sep"></div>
+    <a class="sb-nav-item" onclick="showPage('robot')" href="#robot">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="3" y="5" width="10" height="8" rx="2" stroke="currentColor" stroke-width="1.4"/><circle cx="6" cy="9" r="1" fill="currentColor"/><circle cx="10" cy="9" r="1" fill="currentColor"/><path d="M6 2h4M8 2v3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Robot Tondeuse
+    </a>
+    <a class="sb-nav-item admin-only" onclick="showPage('params')" href="#params">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Paramètres
+    </a>
+  </div>
 
-  <!-- Confirm delete dialog -->
-  <div class="modal-overlay" id="confirm-overlay" onclick="closeConfirm(event)" style="display:none">
-    <div class="modal modal-sm">
-      <div class="modal-header">
-        <h3>Supprimer l'action</h3>
-        <button class="modal-close" onclick="closeConfirm()">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
+  <div class="sb-footer">
+    <div class="sb-mode" id="sb-mode">
+      <div class="sb-mode-btn active" onclick="setMode('admin')" id="btn-admin">Admin</div>
+      <div class="sb-mode-btn" onclick="setMode('salaried')" id="btn-salaried">Salarié</div>
+    </div>
+    <div class="sb-sync" id="sb-sync" onclick="syncPending()">
+      <div class="sync-dot"></div>
+      <span id="sync-label">En ligne</span>
+      <span class="sb-pending-badge" id="pending-badge" hidden>0</span>
+    </div>
+  </div>
+</nav>
+
+<!-- ═══════════════════════════════════════════════════════
+     MAIN CONTENT
+════════════════════════════════════════════════════════ -->
+<main id="main">
+
+<!-- ── PAGE: ACCUEIL ──────────────────────────────────── -->
+<section class="page active" id="page-accueil">
+  <div class="pg-hdr">
+    <div>
+      <div class="pg-title">Accueil</div>
+      <div class="pg-sub" id="today-label">Chargement...</div>
+    </div>
+    <div style="display:flex;gap:.5rem">
+      <button class="btn btn-primary btn-sm salaried-only" onclick="openRetour(null,'','',0)">+ Retour chantier</button>
+    </div>
+  </div>
+  <div class="home-grid">
+    <!-- Col 1: chantiers du jour -->
+    <div class="home-col">
+      <div class="home-col-h">Chantiers du jour</div>
+      <div id="chantiers-jour-list"><div class="empty-state">Aucun chantier planifié aujourd'hui</div></div>
+    </div>
+    <!-- Col 2: carte -->
+    <div class="home-col">
+      <div class="home-col-h">Carte des chantiers</div>
+      <div class="map-placeholder">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none"><path d="M12 2C8.1 2 5 5.1 5 9c0 5.3 7 13 7 13s7-7.7 7-13c0-3.9-3.1-7-7-7z" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="9" r="2.5" stroke="currentColor" stroke-width="1.5"/></svg>
+        <div style="font-weight:600;margin-bottom:.3rem">Carte Google Maps</div>
+        <div>Clé API à configurer</div>
+        <div style="font-size:.65rem;margin-top:.5rem;opacity:.7">La carte sera disponible après intégration de l'API</div>
       </div>
-      <p class="confirm-text">Êtes-vous sûr de vouloir supprimer <strong id="confirm-name"></strong> ?<br/>Cette action est irréversible.</p>
-      <div class="modal-actions">
-        <button class="btn-cancel" onclick="closeConfirm()">Annuler</button>
-        <button class="btn-delete" id="confirm-delete-btn">Supprimer</button>
+    </div>
+    <!-- Col 3: KPIs fin -->
+    <div class="home-col">
+      <div class="home-col-h">Chiffres clés</div>
+      <div id="home-fin-tiles"><div class="empty-state">Chargement...</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── PAGE: PLANNING ─────────────────────────────────── -->
+<section class="page" id="page-planning">
+  <div class="pg-hdr">
+    <div><div class="pg-title">Planning chantiers</div></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <select class="dash-select" id="planning-saison-filter" onchange="filterPlanning()">
+        <option value="">Toutes saisons</option>
+        <option>Hiver</option><option>Printemps</option><option>Été</option><option>Automne</option><option>Gazon</option>
+      </select>
+      <select class="dash-select" id="planning-realise-filter" onchange="filterPlanning()">
+        <option value="">Tous statuts</option>
+        <option>Réalisé</option><option>Planifié</option><option>À prévoir</option>
+      </select>
+    </div>
+  </div>
+  <div class="table-card">
+    <div class="tbl-top">
+      <h2 class="tbl-heading">Chantiers <span class="cnt" id="planning-cnt">0</span></h2>
+    </div>
+    <div class="tbl-wrap">
+      <table class="gp-tbl">
+        <thead><tr>
+          <th>Saison</th><th>ID Chantier</th><th>Client</th><th>Prestation</th>
+          <th class="r">Temps (h)</th><th>Date</th><th>Réalisé</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="planning-tbody"></tbody>
+      </table>
+    </div>
+    <div class="pg-row" id="planning-pg"></div>
+  </div>
+</section>
+
+<!-- ── PAGE: CRM ──────────────────────────────────────── -->
+<section class="page" id="page-crm">
+  <div class="pg-hdr">
+    <div><div class="pg-title">CRM Clients</div></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <input type="search" class="dash-input" placeholder="Rechercher un client…" id="crm-search" oninput="filterCRM()" style="min-width:200px">
+      <select class="dash-select" id="crm-zone-filter" onchange="filterCRM()">
+        <option value="">Toutes zones</option>
+        <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option>
+      </select>
+    </div>
+  </div>
+  <div class="table-card">
+    <div class="tbl-top">
+      <h2 class="tbl-heading">Clients <span class="cnt" id="crm-cnt">0</span></h2>
+    </div>
+    <div class="tbl-wrap">
+      <table class="gp-tbl">
+        <thead><tr>
+          <th>#</th><th>Nom</th><th>Zone</th><th>Adresse</th><th>Statut</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="crm-tbody"></tbody>
+      </table>
+    </div>
+    <div class="pg-row" id="crm-pg"></div>
+  </div>
+</section>
+
+<!-- ── PAGE: FINANCE ──────────────────────────────────── -->
+<section class="page" id="page-finance">
+  <div class="pg-hdr">
+    <div><div class="pg-title">Finance 2026</div></div>
+    <div class="pg-sub" id="fin-date"></div>
+  </div>
+  <p class="notice" id="fin-notice">Données issues de CONTRAT SIGNER DEVIS ANNUEL 2026 · Mise à jour manuelle</p>
+  <div class="kpi-grid">
+    <div class="kpi-tile t-ca"><div class="kpi-label">CA signé HT</div><div class="kpi-num" id="kpi-ca">—</div><div class="kpi-hint">Objectif 185 000 €</div></div>
+    <div class="kpi-tile t-fact"><div class="kpi-label">Facturé HT</div><div class="kpi-num" id="kpi-facture">—</div><div class="kpi-hint" id="kpi-facture-hint">—</div></div>
+    <div class="kpi-tile t-reste"><div class="kpi-label">Reste à facturer</div><div class="kpi-num" id="kpi-reste">—</div><div class="kpi-hint">Contrats annuels restants</div></div>
+    <div class="kpi-tile t-taux"><div class="kpi-label">Taux réalisation</div><div class="kpi-num" id="kpi-taux">—</div><div class="kpi-hint">CA facturé / CA signé</div></div>
+  </div>
+  <div class="prog-card">
+    <div class="prog-top"><span class="prog-title">Progression facturation 2026</span><span class="prog-pct" id="prog-pct">0%</span></div>
+    <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+    <div class="prog-labels"><span id="prog-l1">0 €</span><span id="prog-l2">— / 185 000 €</span></div>
+  </div>
+  <div class="charts-row">
+    <div class="chart-card"><h3 class="chart-h">CA par catégorie</h3><svg class="chart-svg" id="cc-inner" height="180"></svg></div>
+    <div class="chart-card"><h3 class="chart-h">Statuts dossiers</h3><svg class="chart-svg" id="cs-inner" height="180"></svg></div>
+    <div class="chart-card"><h3 class="chart-h">Top 10 clients</h3><svg class="chart-svg" id="ct-inner" height="180"></svg></div>
+    <div class="chart-card"><h3 class="chart-h">Répartition zones</h3><svg class="chart-svg" id="cz-inner" height="180"></svg></div>
+  </div>
+  <div class="table-card">
+    <div class="tbl-top">
+      <h2 class="tbl-heading">Dossiers clients <span class="cnt" id="fin-cnt">0</span></h2>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+        <select class="dash-select" id="fin-cat-filter" onchange="filterFinance()"><option value="">Toutes catégories</option></select>
+        <select class="dash-select" id="fin-status-filter" onchange="filterFinance()"><option value="">Tous statuts</option><option>Signé</option><option>Envoyé</option><option>Brouillon</option></select>
+        <input type="search" class="dash-input" placeholder="Chercher…" id="fin-search" oninput="filterFinance()" style="min-width:140px">
       </div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="gp-tbl">
+        <thead><tr>
+          <th>#</th><th>Client</th><th>Catégorie</th><th>Zone</th><th class="r">Montant HT</th><th>Statut</th><th>Référence</th>
+        </tr></thead>
+        <tbody id="clients-tbody"></tbody>
+      </table>
+    </div>
+    <div class="pg-row" id="fin-pg"></div>
+  </div>
+  <div class="charts-row">
+    <div class="chart-card"><h3 class="chart-h">Prestations (répartition)</h3><svg class="chart-svg" id="cp-inner" height="200"></svg></div>
+  </div>
+</section>
+
+<!-- ── PAGE: FACTURATION ──────────────────────────────── -->
+<section class="page" id="page-facturation">
+  <div class="pg-hdr">
+    <div><div class="pg-title">Facturation</div><div class="pg-sub">Réservé à l'administration</div></div>
+  </div>
+  <div class="form-card admin-only">
+    <h2>Travaux supplémentaires — Avenants</h2>
+    <div class="form-grid">
+      <div class="form-field">
+        <label>Client</label>
+        <select id="ts-client" class="form-field select"><option value="">— Sélectionner —</option></select>
+      </div>
+      <div class="form-field">
+        <label>Référence devis original</label>
+        <input id="ts-ref-orig" type="text" placeholder="ex: 8911A1507310">
+      </div>
+      <div class="form-field form-row-full">
+        <label>Description des travaux</label>
+        <textarea id="ts-desc" placeholder="Décrire les travaux supplémentaires…"></textarea>
+      </div>
+      <div class="form-field">
+        <label>Montant estimé HT (€)</label>
+        <input id="ts-montant" type="number" min="0" step="0.01" placeholder="0.00">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" onclick="addTravailSup()">Créer avenant</button>
+      <div class="form-msg" id="ts-msg"></div>
+    </div>
+  </div>
+  <div class="pending-card" id="ts-pending-card">
+    <h3>En attente de facturation <span class="cnt" id="ts-pending-cnt">0</span></h3>
+    <div id="ts-pending-list"><div class="empty-state">Aucun travail en attente</div></div>
+  </div>
+</section>
+
+<!-- ── PAGE: ROBOT TONDEUSE ───────────────────────────── -->
+<section class="page" id="page-robot">
+  <div class="pg-hdr">
+    <div><div class="pg-title">Robot Tondeuse</div></div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button class="btn btn-primary btn-sm admin-only" onclick="showPage('robot-new')">+ Intervention</button>
+      <select class="dash-select" id="robot-filter-type" onchange="filterRobot()">
+        <option value="">Tous types</option>
+        <option>Installation</option><option>Nettoyage</option><option>SAV</option>
+        <option>Maintenance</option><option>Formation client</option><option>Visite commerciale</option>
+      </select>
+    </div>
+  </div>
+  <div class="kpi-grid">
+    <div class="kpi-tile t-ca"><div class="kpi-label">Total interventions</div><div class="kpi-num" id="robot-kpi-nb">0</div></div>
+    <div class="kpi-tile t-fact"><div class="kpi-label">Temps total (h)</div><div class="kpi-num" id="robot-kpi-temps">0</div></div>
+    <div class="kpi-tile t-reste"><div class="kpi-label">CA facturé HT</div><div class="kpi-num" id="robot-kpi-ca">0 €</div></div>
+    <div class="kpi-tile t-taux"><div class="kpi-label">Marge totale</div><div class="kpi-num" id="robot-kpi-marge">0 €</div></div>
+  </div>
+  <div class="table-card">
+    <div class="tbl-top"><h2 class="tbl-heading">Interventions <span class="cnt" id="robot-cnt">0</span></h2></div>
+    <div class="tbl-wrap">
+      <table class="gp-tbl">
+        <thead><tr>
+          <th>Date</th><th>Client</th><th>Modèle</th><th>Type</th><th class="r">Temps (h)</th>
+          <th class="r">Prix HT</th><th>Statut</th><th>Facturable</th>
+        </tr></thead>
+        <tbody id="robot-tbody"></tbody>
+      </table>
+    </div>
+    <div class="pg-row" id="robot-pg"></div>
+  </div>
+</section>
+
+<!-- ── PAGE: PARAMÈTRES ───────────────────────────────── -->
+<section class="page" id="page-params">
+  <div class="pg-hdr"><div class="pg-title">Paramètres</div></div>
+
+  <div class="charts-row">
+    <div class="chart-card"><h3 class="chart-h">Répartition par zone</h3><svg class="chart-svg" id="cz-params" height="160"></svg></div>
+    <div class="chart-card"><h3 class="chart-h">Types de prestations</h3><div id="cp-params" class="presta-grid" style="margin-top:.5rem"></div></div>
+  </div>
+
+  <div class="table-card">
+    <div class="tbl-top">
+      <h2 class="tbl-heading">Carnet d'adresses <span class="cnt" id="params-cnt">0</span></h2>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+        <select class="dash-select" id="params-zone-f" onchange="filterParams()">
+          <option value="">Toutes zones</option>
+          <option>A</option><option>B</option><option>C</option><option>D</option><option>E</option>
+        </select>
+        <input type="search" class="dash-input" placeholder="Chercher…" id="params-search" oninput="filterParams()" style="min-width:140px">
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="gp-tbl">
+        <thead><tr><th>#</th><th>Nom client</th><th>Zone</th><th>Adresse</th><th>Actions</th></tr></thead>
+        <tbody id="params-tbody"></tbody>
+      </table>
+    </div>
+    <div class="pg-row" id="params-pg"></div>
+  </div>
+
+  <div class="form-card admin-only">
+    <h2>Nouveau client</h2>
+    <div class="form-grid">
+      <div class="form-field"><label>Nom / Raison sociale</label><input id="nc-nom" type="text" placeholder="Nom du client"></div>
+      <div class="form-field"><label>Type</label>
+        <select id="nc-type"><option>Particulier</option><option>Entreprise</option><option>Syndic</option><option>Copropriété</option></select>
+      </div>
+      <div class="form-field"><label>Zone</label>
+        <select id="nc-zone"><option>A</option><option>B</option><option>C</option><option>D</option><option>E</option><option value="?">?</option></select>
+      </div>
+      <div class="form-field"><label>Email</label><input id="nc-email" type="email" placeholder="contact@exemple.fr"></div>
+      <div class="form-field"><label>Téléphone</label><input id="nc-tel" type="tel" placeholder="06 00 00 00 00"></div>
+      <div class="form-field form-row-full"><label>Adresse</label><input id="nc-adresse" type="text" placeholder="Adresse complète"></div>
+      <div class="form-field form-row-full"><label>Remarques</label><textarea id="nc-notes" placeholder="Notes, préférences AM/PM, particularités…"></textarea></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" onclick="saveNewClient()">Enregistrer</button>
+      <button class="btn btn-ghost" onclick="resetNCForm()">Annuler</button>
+      <div class="form-msg" id="nc-msg"></div>
     </div>
   </div>
 
-  <script src="app.js"></script>
-</body>
-</html>
+  <div class="pending-card" id="nc-pending-card">
+    <h3>Nouveaux clients en attente de sync <span class="cnt" id="nc-pending-cnt">0</span></h3>
+    <div id="nc-pending-list"><div class="empty-state">Aucun client en attente</div></div>
+  </div>
+</section>
+
+</main><!-- /#main -->
+</div><!-- /#layout -->
+
+<!-- ═══════════════════════════════════════════════════════
+     RETOUR CHANTIER MODAL
+════════════════════════════════════════════════════════ -->
+<div class="modal-backdrop hidden" id="retour-modal">
+  <div class="modal-box">
+    <button class="modal-close" onclick="closeRetour()">×</button>
+    <h3>Retour chantier</h3>
+    <input type="hidden" id="retour-id">
+    <div class="form-grid" style="margin-bottom:.75rem">
+      <div class="form-field"><label>Client</label><input id="retour-client" type="text" readonly></div>
+      <div class="form-field"><label>Prestation</label><input id="retour-presta" type="text" readonly></div>
+      <div class="form-field">
+        <label>Heures réelles (h)</label>
+        <div class="modal-hour-row">
+          <input id="retour-heures" type="number" min="0" max="12" step="0.25" oninput="checkHours(this.value)">
+          <span id="retour-h-badge" class="bdg bdg-muted" style="white-space:nowrap;flex-shrink:0">—</span>
+        </div>
+      </div>
+      <div class="form-field"><label>Nombre d'équipiers</label><input id="retour-equipe" type="number" min="1" max="5" value="2"></div>
+      <div class="form-field form-row-full">
+        <label>Remarques chantier</label>
+        <textarea id="retour-remarques" placeholder="Travaux réalisés, observations…"></textarea>
+      </div>
+      <div class="form-field form-row-full">
+        <label>Problèmes à signaler</label>
+        <textarea id="retour-problemes" placeholder="Problèmes rencontrés, matériel manquant, incident…"></textarea>
+      </div>
+    </div>
+    <div class="hour-alert-banner" id="retour-alert-banner"></div>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap;align-items:center">
+      <button class="btn btn-primary" onclick="saveRetour(false)">Enregistrer</button>
+      <button class="btn btn-primary" onclick="saveRetour(true)" style="background:var(--gp-leaf)">✓ Chantier terminé</button>
+      <button class="btn btn-ghost" onclick="closeRetour()">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════════════════ -->
+<script>
+/* ── Helpers ─────────────────────────────────────────────── */
+const euro = v => v == null ? '—' : Number(v).toLocaleString('fr-FR',{minimumFractionDigits:0,maximumFractionDigits:0})+' €';
+const pct  = v => v == null ? '—' : Number(v).toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+const esc  = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const $ = id => document.getElementById(id);
+const qs = s => document.querySelector(s);
+function setInner(id, html){ const el=$( id); if(el) el.innerHTML = html; }
+
+/* ── State ────────────────────────────────────────────────── */
+let _mode = 'admin';
+let _online = navigator.onLine;
+let _data  = {};
+
+/* ── Mode management ─────────────────────────────────────── */
+function setMode(m){
+  _mode = m;
+  document.body.classList.toggle('mode-admin',   m==='admin');
+  document.body.classList.toggle('mode-salaried', m==='salaried');
+  $('btn-admin').classList.toggle('active',   m==='admin');
+  $('btn-salaried').classList.toggle('active', m==='salaried');
+  try { localStorage.setItem('gp_mode_2026', m); } catch(e){}
+  // Hide finance/facturation from sidebar if salaried
+  if(m==='salaried'){
+    const cur = location.hash.replace('#','');
+    if(['finance','facturation','params'].includes(cur)) showPage('accueil');
+  }
+}
+
+/* ── Routing ──────────────────────────────────────────────── */
+function showPage(id){
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.sb-nav-item').forEach(a => a.classList.remove('active'));
+  const pg = $('page-'+id);
+  if(pg) pg.classList.add('active');
+  document.querySelectorAll('.sb-nav-item').forEach(a => {
+    if(a.getAttribute('href')==='#'+id) a.classList.add('active');
+  });
+  location.hash = id;
+  if(id==='finance') initFinancePage();
+  if(id==='params')  initParamsPage();
+  if(id==='crm')     renderCRM();
+  if(id==='robot')   renderRobot();
+  if(id==='planning') renderPlanning();
+  if(id==='facturation') renderFacturation();
+  if(id==='accueil') renderAccueil();
+}
+
+window.addEventListener('hashchange', () => {
+  const h = location.hash.replace('#','');
+  if(h) showPage(h);
+});
+
+/* ── Online indicator ────────────────────────────────────── */
+function updateOnline(){
+  _online = navigator.onLine;
+  const el = $('sb-sync');
+  const lbl = $('sync-label');
+  if(_online){ el.className='sb-sync online'; lbl.textContent='En ligne'; }
+  else        { el.className='sb-sync offline'; lbl.textContent='Hors ligne'; }
+  updatePendingBadge();
+}
+window.addEventListener('online',  updateOnline);
+window.addEventListener('offline', updateOnline);
+
+function updatePendingBadge(){
+  let n=0;
+  try{ n += JSON.parse(localStorage.getItem('gp_pending_retour_2026')||'[]').length; }catch(e){}
+  try{ n += JSON.parse(localStorage.getItem('gp_pending_clients_2026')||'[]').length; }catch(e){}
+  const badge = $('pending-badge');
+  if(badge){ badge.hidden = n===0; badge.textContent = n; }
+}
+
+function syncPending(){
+  if(!_online){ alert('Vous êtes hors ligne. La synchronisation se fera automatiquement au retour en ligne.'); return; }
+  let retours=[];
+  try{ retours=JSON.parse(localStorage.getItem('gp_pending_retour_2026')||'[]'); }catch(e){}
+  let clients=[];
+  try{ clients=JSON.parse(localStorage.getItem('gp_pending_clients_2026')||'[]'); }catch(e){}
+  const total = retours.length + clients.length;
+  if(total===0){ alert('Aucune donnée en attente de synchronisation.'); return; }
+  window._syncPayload = JSON.stringify({retours, clients, ts: new Date().toISOString()}, null, 2);
+  let modal = document.getElementById('sync-modal');
+  if(!modal){
+    modal = document.createElement('div');
+    modal.id = 'sync-modal';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+    document.body.appendChild(modal);
+  }
+  const countStr = `${total} élément(s) — ${retours.length} retour(s) chantier, ${clients.length} client(s)`;
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'background:var(--bg-card,#1b2a1e);border:1px solid #2d6a4f;border-radius:12px;padding:24px;max-width:600px;width:100%;max-height:80vh;overflow-y:auto';
+  wrap.innerHTML = `<h3 style="margin:0 0 8px;color:var(--color-fg)">Synchronisation Google Sheets</h3><p style="margin:0 0 4px;color:var(--color-fg-muted);font-size:.88rem">${countStr}</p><p style="margin:0 0 12px;color:var(--color-fg-muted);font-size:.82rem">Copiez ce JSON et collez-le dans la conversation Claude → Claude mettra à jour Google Sheets.</p>`;
+  const ta = document.createElement('textarea');
+  ta.id = 'sync-payload-ta';
+  ta.readOnly = true;
+  ta.style.cssText = 'width:100%;height:180px;background:#0d1f10;color:#74c69d;border:1px solid #2d6a4f;border-radius:6px;padding:8px;font-size:.75rem;font-family:monospace;box-sizing:border-box;resize:vertical';
+  ta.value = window._syncPayload;
+  wrap.appendChild(ta);
+  const btnRow = document.createElement('div');
+  btnRow.style.cssText = 'display:flex;gap:8px;margin-top:12px;flex-wrap:wrap';
+  const copyBtn = document.createElement('button');
+  copyBtn.className = 'btn btn-primary';
+  copyBtn.textContent = 'Copier pour Claude';
+  copyBtn.onclick = function(){
+    navigator.clipboard.writeText(window._syncPayload).then(()=>{ copyBtn.textContent='✓ Copié!'; setTimeout(()=>copyBtn.textContent='Copier pour Claude',2000); }).catch(()=>{ ta.select(); document.execCommand('copy'); copyBtn.textContent='✓ Copié!'; setTimeout(()=>copyBtn.textContent='Copier pour Claude',2000); });
+  };
+  const doneBtn = document.createElement('button');
+  doneBtn.className = 'btn btn-primary';
+  doneBtn.style.background = '#52b788';
+  doneBtn.textContent = 'Marquer synchronisé';
+  doneBtn.onclick = function(){ localStorage.removeItem('gp_pending_retour_2026'); localStorage.removeItem('gp_pending_clients_2026'); updatePendingBadge(); document.getElementById('sync-modal').remove(); };
+  const closeBtn = document.createElement('button');
+  closeBtn.className = 'btn';
+  closeBtn.textContent = 'Fermer';
+  closeBtn.onclick = function(){ document.getElementById('sync-modal').remove(); };
+  btnRow.appendChild(copyBtn);
+  btnRow.appendChild(doneBtn);
+  btnRow.appendChild(closeBtn);
+  wrap.appendChild(btnRow);
+  modal.innerHTML = '';
+  modal.appendChild(wrap);
+}
+
+/* ── Hour alert ──────────────────────────────────────────── */
+function hoursAlert(h){
+  h = parseFloat(h)||0;
+  if(h>=8)  return {cls:'bdg bdg-red',    bannerCls:'hours-red',    msg:'⚠️ Dépassement max (≥8h)'};
+  if(h>=7)  return {cls:'bdg bdg-warn',   bannerCls:'hours-orange', msg:'⚠️ Journée longue (≥7h)'};
+  return {cls:'bdg bdg-muted', bannerCls:'', msg:'— h'};
+}
+
+/* ── Paginator factory ───────────────────────────────────── */
+function Paginator(opts){
+  // opts: {pgId, cntId, rows, renderFn, sizes:[10,50,100]}
+  let page=1, size=(opts.sizes||[10,50,100])[0], rows=opts.rows||[], filter=r=>true;
+  function filtered(){ return rows.filter(filter); }
+  function totalPages(){ return Math.max(1, Math.ceil(filtered().length/size)); }
+  function render(){
+    const fr = filtered();
+    const start = (page-1)*size, end = Math.min(start+size, fr.length);
+    opts.renderFn(fr.slice(start,end), start);
+    if(opts.cntId) setInner(opts.cntId, String(fr.length));
+    const pgEl = $(opts.pgId); if(!pgEl) return;
+    const tp = totalPages();
+    const szBtns = (opts.sizes||[10,50,100]).map(s =>
+      `<button class="pg-size-btn${s===size?' active':''}" onclick="_pgs['${opts.pgId}'].setSize(${s})">${s}</button>`
+    ).join('');
+    pgEl.innerHTML=`
+      <div class="pg-sizes"><span style="margin-right:.4rem;font-size:.7rem">Lignes :</span>${szBtns}</div>
+      <div class="pg-info">${fr.length>0?start+1+'-'+end+' sur '+fr.length:'0 résultats'}</div>
+      <div class="pg-nav">
+        <button class="pg-btn" onclick="_pgs['${opts.pgId}'].go(-1)" ${page<=1?'disabled':''}>‹ Préc</button>
+        <span class="pg-info">${page} / ${tp}</span>
+        <button class="pg-btn" onclick="_pgs['${opts.pgId}'].go(1)" ${page>=tp?'disabled':''}>Suiv ›</button>
+      </div>`;
+  }
+  const api = {
+    setRows(r){ rows=r; page=1; render(); },
+    setFilter(fn){ filter=fn; page=1; render(); },
+    setSize(s){ size=s; page=1; render(); },
+    go(d){ page=Math.max(1,Math.min(totalPages(),page+d)); render(); },
+    refresh(){ render(); }
+  };
+  window._pgs = window._pgs||{};
+  window._pgs[opts.pgId] = api;
+  render();
+  return api;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   FINANCE PAGE
+══════════════════════════════════════════════════════════ */
+let _finPg=null, _finRows=[];
+function initFinancePage(){
+  const d = _data;
+  if(d.kpis && d.kpis.length){
+    const kpiMap={};
+    d.kpis.forEach(r=>{ kpiMap[r[0]]=r; });
+    const ca    = kpiMap['CA signé HT']?.[1];
+    const fact  = kpiMap['Facturé HT']?.[1];
+    const reste = kpiMap['Reste à facturer']?.[1];
+    const taux  = kpiMap['Taux de réalisation']?.[1];
+    setInner('kpi-ca',     ca    != null ? euro(ca)    : '—');
+    setInner('kpi-facture', fact  != null ? euro(fact)  : '—');
+    setInner('kpi-reste',  reste != null ? euro(reste) : '—');
+    setInner('kpi-taux',   taux  != null ? pct(taux*100):'—');
+    if(ca && fact){
+      const p = Math.min(100,(fact/ca)*100);
+      setInner('kpi-facture-hint', pct(p)+' du CA signé');
+      setInner('prog-pct', pct(p));
+      setTimeout(()=>{ const f=$('prog-fill'); if(f) f.style.width=p+'%'; },50);
+      setInner('prog-l1', euro(fact));
+      setInner('prog-l2', euro(fact)+' / '+euro(ca));
+    }
+  }
+  if(d.clients && d.clients.length){
+    _finRows = d.clients;
+    // populate category filter
+    const cats = [...new Set(d.clients.map(r=>r[2]||'').filter(Boolean))].sort();
+    const sel=$('fin-cat-filter');
+    if(sel && sel.options.length<=1){ cats.forEach(c=>{ const o=document.createElement('option'); o.textContent=c; sel.appendChild(o); }); }
+    if(!_finPg){
+      _finPg = Paginator({pgId:'fin-pg',cntId:'fin-cnt',rows:_finRows,sizes:[10,50,100],renderFn:renderFinTable});
+    } else {
+      _finPg.setRows(_finRows);
+    }
+    drawCat(d.clients); drawStatus(d.clients); drawTop(d.clients); drawZones(d.clients,'cz-inner');
+    if(d.params_prestations) drawPrestations(d.params_prestations);
+  }
+}
+
+function filterFinance(){
+  if(!_finPg) return;
+  const cat = $('fin-cat-filter')?.value||'';
+  const st  = $('fin-status-filter')?.value||'';
+  const q   = ($('fin-search')?.value||'').toLowerCase();
+  _finPg.setFilter(r => {
+    if(cat && r[2]!==cat) return false;
+    if(st  && r[5]!==st)  return false;
+    if(q && !String(r[1]||'').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function renderFinTable(rows, start){
+  if(!rows.length){ setInner('clients-tbody','<tr><td colspan="7" class="empty-state">Aucun dossier</td></tr>'); return; }
+  setInner('clients-tbody', rows.map((r,i)=>{
+    const [id,client,cat,zone,montant,statut,ref,...rest]=r;
+    let sb='bdg-muted';
+    if(statut==='Signé') sb='bdg-ok';
+    else if(statut==='Envoyé') sb='bdg-warn';
+    return `<tr>
+      <td>${esc(start+i+1)}</td>
+      <td>${esc(client)}</td>
+      <td>${esc(cat)}</td>
+      <td><span class="zone-bdg zone-${esc(zone||'Q')}">${esc(zone||'?')}</span></td>
+      <td class="r">${euro(montant)}</td>
+      <td><span class="bdg ${sb}">${esc(statut)}</span></td>
+      <td style="font-size:.72rem;color:var(--color-fg-muted)">${esc(ref||'')}</td>
+    </tr>`;
+  }).join(''));
+}
+
+/* ── Charts ──────────────────────────────────────────────── */
+function drawBar(svgId, labels, values, colors, maxH){
+  const el=$(svgId); if(!el) return;
+  const W=el.parentElement?.clientWidth||300, H=maxH||180;
+  const n=labels.length; if(!n) return;
+  const max=Math.max(...values,1);
+  const bw=Math.min(32, (W-40)/(n*1.4));
+  const gap=(W-40-n*bw)/(n+1);
+  let svgStr=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+  labels.forEach((lb,i)=>{
+    const bh=Math.round(((values[i]||0)/max)*(H-40));
+    const x=40+gap+(i*(bw+gap)), y=H-20-bh;
+    const col=colors?colors[i%colors.length]:'#40916c';
+    svgStr+=`<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="3" fill="${col}" opacity=".85"/>`;
+    svgStr+=`<text x="${x+bw/2}" y="${H-5}" text-anchor="middle" font-size="9" fill="currentColor" opacity=".6">${esc(String(lb).substring(0,8))}</text>`;
+    if(values[i]) svgStr+=`<text x="${x+bw/2}" y="${y-3}" text-anchor="middle" font-size="8" fill="currentColor" opacity=".5">${Number(values[i]).toLocaleString('fr-FR',{maximumFractionDigits:0})}</text>`;
+  });
+  svgStr+='</svg>';
+  el.outerHTML=svgStr;
+}
+function drawDonut(svgId, labels, values, colors){
+  const el=$(svgId); if(!el) return;
+  const W=el.parentElement?.clientWidth||220, H=180;
+  const total=values.reduce((a,b)=>a+b,0); if(!total) return;
+  const cx=80, cy=H/2, r=65, ri=40;
+  let angle=-Math.PI/2, svgStr=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+  labels.forEach((lb,i)=>{
+    const sweep=(values[i]/total)*2*Math.PI;
+    const x1=cx+r*Math.cos(angle), y1=cy+r*Math.sin(angle);
+    const x2=cx+r*Math.cos(angle+sweep), y2=cy+r*Math.sin(angle+sweep);
+    const xi1=cx+ri*Math.cos(angle), yi1=cy+ri*Math.sin(angle);
+    const xi2=cx+ri*Math.cos(angle+sweep), yi2=cy+ri*Math.sin(angle+sweep);
+    const big=sweep>Math.PI?1:0;
+    const col=colors?colors[i%colors.length]:'#40916c';
+    svgStr+=`<path d="M${xi1},${yi1} L${x1},${y1} A${r},${r} 0 ${big},1 ${x2},${y2} L${xi2},${yi2} A${ri},${ri} 0 ${big},0 ${xi1},${yi1}" fill="${col}" opacity=".85"/>`;
+    if(values[i]/total>0.05){
+      const mx=cx+(r+ri)/2*Math.cos(angle+sweep/2), my=cy+(r+ri)/2*Math.sin(angle+sweep/2);
+      svgStr+=`<text x="${mx}" y="${my}" text-anchor="middle" dominant-baseline="middle" font-size="9" fill="#fff">${Math.round(values[i]/total*100)}%</text>`;
+    }
+    const lx=165, ly=20+i*20;
+    svgStr+=`<rect x="${lx}" y="${ly}" width="10" height="10" rx="2" fill="${col}"/>`;
+    svgStr+=`<text x="${lx+13}" y="${ly+9}" font-size="9" fill="currentColor" opacity=".75">${esc(lb)}</text>`;
+    angle+=sweep;
+  });
+  svgStr+='</svg>';
+  el.outerHTML=svgStr;
+}
+
+function drawCat(clients){
+  const counts={};
+  clients.forEach(r=>{ counts[r[2]||'?']=(counts[r[2]||'?']||0)+(Number(r[4])||0); });
+  const labs=Object.keys(counts).sort((a,b)=>counts[b]-counts[a]).slice(0,8);
+  const cols=['#1b4332','#2d6a4f','#40916c','#52b788','#74c69d','#f4a261','#aaa','#555'];
+  drawBar('cc-inner',labs,labs.map(l=>counts[l]),cols);
+}
+function drawStatus(clients){
+  const counts={Signé:0,Envoyé:0,Brouillon:0,Autre:0};
+  clients.forEach(r=>{ const s=r[5]||'Autre'; counts[s in counts?s:'Autre']++; });
+  drawDonut('cs-inner',Object.keys(counts),Object.values(counts),['#40916c','#f59e0b','#aaa','#555']);
+}
+function drawTop(clients){
+  const sums={};
+  clients.forEach(r=>{ sums[r[1]||'?']=(sums[r[1]||'?']||0)+(Number(r[4])||0); });
+  const top=Object.entries(sums).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  drawBar('ct-inner',top.map(t=>t[0]),top.map(t=>t[1]),null);
+}
+function drawZones(clients, svgId){
+  const counts={A:0,B:0,C:0,D:0,E:0,'?':0};
+  clients.forEach(r=>{ const z=r[3]||'?'; counts[z in counts?z:'?']++; });
+  const cols={'A':'#081c15','B':'#1b4332','C':'#40916c','D':'#74c69d','E':'#f4a261','?':'#aaa'};
+  const nz=Object.keys(counts).filter(z=>counts[z]);
+  drawDonut(svgId||'cz-inner',nz,nz.map(z=>counts[z]),nz.map(z=>cols[z]));
+}
+function drawPrestations(prestations){
+  const el=$('cp-inner'); if(!el) return;
+  el.outerHTML='<svg class="chart-svg" id="cp-inner" height="200"></svg>';
+  const names=prestations.map(r=>String(r[0]||r)).filter(Boolean);
+  const W=el.parentElement?.clientWidth||400, H=200;
+  const rows=Math.ceil(names.length/3), rowH=H/rows, bh=12, bw=120;
+  let s=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+  names.forEach((n,i)=>{
+    const col=i%3, row=Math.floor(i/3);
+    const x=col*(W/3)+10, y=row*rowH+rowH/2;
+    s+=`<circle cx="${x+4}" cy="${y}" r="3" fill="#40916c"/>`;
+    s+=`<text x="${x+12}" y="${y+4}" font-size="9" fill="currentColor" opacity=".75">${esc(n.substring(0,22))}</text>`;
+  });
+  s+='</svg>';
+  $('cp-inner').outerHTML=s;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CRM PAGE
+══════════════════════════════════════════════════════════ */
+let _crmPg=null, _crmRows=[];
+function renderCRM(){
+  const d=_data;
+  if(!d.params_clients || !d.params_clients.length){ setInner('crm-tbody','<tr><td colspan="6" class="empty-state">Aucun client chargé</td></tr>'); return; }
+  _crmRows = d.params_clients;
+  if(!_crmPg){
+    _crmPg = Paginator({pgId:'crm-pg',cntId:'crm-cnt',rows:_crmRows,sizes:[10,50,100],renderFn:renderCRMTable});
+  } else {
+    _crmPg.setRows(_crmRows);
+  }
+}
+function filterCRM(){
+  if(!_crmPg) return;
+  const zone = $('crm-zone-filter')?.value||'';
+  const q    = ($('crm-search')?.value||'').toLowerCase();
+  _crmPg.setFilter(r=>{
+    if(zone && r[2]!==zone) return false;
+    if(q && !String(r[0]||'').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+function renderCRMTable(rows, start){
+  if(!rows.length){ setInner('crm-tbody','<tr><td colspan="6" class="empty-state">Aucun résultat</td></tr>'); return; }
+  setInner('crm-tbody', rows.map((r,i)=>{
+    const [nom,addr,zone,...rest]=r;
+    return `<tr>
+      <td>${start+i+1}</td>
+      <td style="font-weight:500">${esc(nom)}</td>
+      <td><span class="zone-bdg zone-${esc(zone||'Q')}">${esc(zone||'?')}</span></td>
+      <td style="font-size:.8rem;color:var(--color-fg-muted)">${esc(addr)}</td>
+      <td><span class="bdg bdg-leaf">Client actif</span></td>
+      <td><button class="btn btn-sm btn-ghost" onclick="openRetour(null,'${esc(nom)}','',0)">Retour</button></td>
+    </tr>`;
+  }).join(''));
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PLANNING PAGE
+══════════════════════════════════════════════════════════ */
+let _planPg=null, _planRows=[];
+function renderPlanning(){
+  const d=_data;
+  _planRows = d.planning||[];
+  if(!_planRows.length){
+    setInner('planning-tbody','<tr><td colspan="8" class="empty-state">Planning non chargé — données issues de GUILLIN_PAYSAGES_2026</td></tr>');
+    setInner('planning-cnt','0');
+    return;
+  }
+  if(!_planPg){
+    _planPg = Paginator({pgId:'planning-pg',cntId:'planning-cnt',rows:_planRows,sizes:[10,50,100],renderFn:renderPlanTable});
+  } else {
+    _planPg.setRows(_planRows);
+  }
+}
+function filterPlanning(){
+  if(!_planPg) return;
+  const saison = $('planning-saison-filter')?.value||'';
+  const realise = $('planning-realise-filter')?.value||'';
+  _planPg.setFilter(r=>{
+    if(saison && r[0]!==saison) return false;
+    if(realise){
+      if(realise==='Réalisé' && r[10]!=='Oui') return false;
+      if(realise==='Planifié' && r[10]==='Oui') return false;
+      if(realise==='À prévoir' && r[9]!=='Oui') return false;
+    }
+    return true;
+  });
+}
+function renderPlanTable(rows, start){
+  if(!rows.length){ setInner('planning-tbody','<tr><td colspan="8" class="empty-state">Aucun résultat</td></tr>'); return; }
+  setInner('planning-tbody', rows.map((r,i)=>{
+    const [saison,id,client,presta,resp,temps,equip,tAdj,date,aPrev,realise,...rest]=r;
+    const isRealise = realise==='Oui';
+    const h = parseFloat(tAdj||temps)||0;
+    const ha = hoursAlert(h);
+    return `<tr>
+      <td><span class="bdg bdg-muted">${esc(saison)}</span></td>
+      <td style="font-size:.72rem;color:var(--color-fg-muted)">${esc(id)}</td>
+      <td style="font-weight:500">${esc(client)}</td>
+      <td>${esc(presta)}</td>
+      <td class="r"><span class="${ha.cls}">${h||'—'}</span></td>
+      <td style="font-size:.8rem">${esc(date||'')}</td>
+      <td>${isRealise?'<span class="bdg bdg-ok">Réalisé</span>':'<span class="bdg bdg-muted">Planifié</span>'}</td>
+      <td>${_mode==='salaried'&&!isRealise?`<button class="btn btn-sm btn-primary" onclick="openRetour('${esc(id)}','${esc(client)}','${esc(presta)}',${h})">Retour</button>`:''}</td>
+    </tr>`;
+  }).join(''));
+}
+
+/* ═══════════════════════════════════════════════════════════
+   ROBOT PAGE
+══════════════════════════════════════════════════════════ */
+let _robotPg=null, _robotRows=[];
+function renderRobot(){
+  _robotRows = _data.robot_interventions || [];
+  // Also check localStorage for pending
+  try{ const p=JSON.parse(localStorage.getItem('gp_robot_interventions_2026')||'[]'); if(p.length) _robotRows=[...p,..._robotRows]; }catch(e){}
+
+  const nb=_robotRows.length;
+  const temps=_robotRows.reduce((a,r)=>a+(parseFloat(r[6])||0),0);
+  const ca=_robotRows.reduce((a,r)=>a+(parseFloat(r[9])||0),0);
+  const marge=_robotRows.reduce((a,r)=>a+(parseFloat(r[10])||0),0);
+  setInner('robot-kpi-nb', String(nb));
+  setInner('robot-kpi-temps', temps.toLocaleString('fr-FR',{maximumFractionDigits:1}));
+  setInner('robot-kpi-ca', euro(ca));
+  setInner('robot-kpi-marge', euro(marge));
+
+  if(!_robotPg){
+    _robotPg = Paginator({pgId:'robot-pg',cntId:'robot-cnt',rows:_robotRows,sizes:[10,50,100],renderFn:renderRobotTable});
+  } else {
+    _robotPg.setRows(_robotRows);
+  }
+}
+function filterRobot(){
+  if(!_robotPg) return;
+  const type=$('robot-filter-type')?.value||'';
+  _robotPg.setFilter(r=>!type||r[4]===type);
+}
+function renderRobotTable(rows, start){
+  if(!rows.length){ setInner('robot-tbody','<tr><td colspan="8" class="empty-state">Aucune intervention enregistrée</td></tr>'); return; }
+  setInner('robot-tbody', rows.map((r,i)=>{
+    const [date,client,addr,modele,type,desc,temps,pieces,coutMat,prixFact,marge,tech,statut,facturable,rem]=r;
+    let sb='bdg-muted';
+    if(statut==='Réalisé') sb='bdg-ok';
+    else if(statut==='Annulé') sb='bdg-red';
+    return `<tr>
+      <td>${esc(date||'')}</td>
+      <td style="font-weight:500">${esc(client)}</td>
+      <td style="font-size:.8rem">${esc(modele||'')}</td>
+      <td><span class="bdg bdg-muted">${esc(type||'')}</span></td>
+      <td class="r">${esc(temps||'')}</td>
+      <td class="r">${euro(prixFact)}</td>
+      <td><span class="bdg ${sb}">${esc(statut||'')}</span></td>
+      <td><span class="bdg ${facturable==='Oui'?'bdg-leaf':facturable==='Non'?'bdg-muted':'bdg-gold'}">${esc(facturable||'')}</span></td>
+    </tr>`;
+  }).join(''));
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PARAMÈTRES PAGE
+══════════════════════════════════════════════════════════ */
+let _paramsPg=null, _paramsRows=[];
+function initParamsPage(){
+  const d=_data;
+  if(d.params_clients && d.params_clients.length){
+    _paramsRows = d.params_clients;
+    if(!_paramsPg){
+      _paramsPg = Paginator({pgId:'params-pg',cntId:'params-cnt',rows:_paramsRows,sizes:[10,50,100],renderFn:renderParamsTable});
+    } else {
+      _paramsPg.setRows(_paramsRows);
+    }
+    drawZones(d.params_clients,'cz-params');
+    // Fill client selects
+    ['ts-client'].forEach(selId=>{
+      const sel=$(selId); if(!sel||sel.options.length>1) return;
+      d.params_clients.forEach(r=>{ const o=document.createElement('option'); o.textContent=r[0]; o.value=r[0]; sel.appendChild(o); });
+    });
+  }
+  if(d.params_prestations && d.params_prestations.length){
+    const grid=$('cp-params');
+    if(grid){ grid.innerHTML=d.params_prestations.map(r=>`<div class="presta-chip">${esc(r[0]||r)}</div>`).join(''); }
+    drawPrestations(d.params_prestations);
+  }
+  renderNCPending();
+}
+
+function filterParams(){
+  if(!_paramsPg) return;
+  const zone=$('params-zone-f')?.value||'';
+  const q=($('params-search')?.value||'').toLowerCase();
+  _paramsPg.setFilter(r=>{
+    if(zone && r[2]!==zone) return false;
+    if(q && !String(r[0]||'').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+function renderParamsTable(rows, start){
+  if(!rows.length){ setInner('params-tbody','<tr><td colspan="5" class="empty-state">Aucun résultat</td></tr>'); return; }
+  setInner('params-tbody', rows.map((r,i)=>{
+    const [nom,addr,zone,...rest]=r;
+    return `<tr>
+      <td>${start+i+1}</td>
+      <td style="font-weight:500">${esc(nom)}</td>
+      <td><span class="zone-bdg zone-${esc(zone||'Q')}">${esc(zone||'?')}</span></td>
+      <td style="font-size:.8rem;color:var(--color-fg-muted)">${esc(addr)}</td>
+      <td><button class="btn btn-sm btn-ghost admin-only">Modifier</button></td>
+    </tr>`;
+  }).join(''));
+}
+
+/* ── Nouveau client ──────────────────────────────────────── */
+function saveNewClient(){
+  const nom=$('nc-nom')?.value?.trim();
+  if(!nom){ showMsg('nc-msg','err','Nom requis'); return; }
+  const client={
+    nom, type:$('nc-type')?.value, zone:$('nc-zone')?.value,
+    email:$('nc-email')?.value, tel:$('nc-tel')?.value,
+    adresse:$('nc-adresse')?.value, notes:$('nc-notes')?.value,
+    ts: new Date().toISOString()
+  };
+  try{
+    const list=JSON.parse(localStorage.getItem('gp_pending_clients_2026')||'[]');
+    list.push(client);
+    localStorage.setItem('gp_pending_clients_2026',JSON.stringify(list));
+    showMsg('nc-msg','ok','Client enregistré localement');
+    resetNCForm();
+    renderNCPending();
+    updatePendingBadge();
+  }catch(e){ showMsg('nc-msg','err','Erreur sauvegarde locale'); }
+}
+function resetNCForm(){
+  ['nc-nom','nc-email','nc-tel','nc-adresse','nc-notes'].forEach(id=>{ const el=$(id); if(el) el.value=''; });
+  const m=$('nc-msg'); if(m) m.className='form-msg';
+}
+function renderNCPending(){
+  try{
+    const list=JSON.parse(localStorage.getItem('gp_pending_clients_2026')||'[]');
+    setInner('nc-pending-cnt', String(list.length));
+    if(!list.length){ setInner('nc-pending-list','<div class="empty-state">Aucun client en attente</div>'); return; }
+    setInner('nc-pending-list', list.map((c,i)=>`
+      <div class="pending-item">
+        <div class="pending-info">
+          <div class="pending-name">${esc(c.nom)}</div>
+          <div class="pending-meta">Zone ${esc(c.zone)} · ${esc(c.adresse||'—')} · <span class="bdg bdg-gold">En attente sync</span></div>
+        </div>
+        <div style="display:flex;gap:.4rem">
+          <button class="btn btn-sm btn-danger" onclick="gpDeleteNC(${i})">×</button>
+        </div>
+      </div>`).join(''));
+  }catch(e){}
+}
+window.gpDeleteNC = function(idx){
+  try{
+    const list=JSON.parse(localStorage.getItem('gp_pending_clients_2026')||'[]');
+    list.splice(idx,1);
+    localStorage.setItem('gp_pending_clients_2026',JSON.stringify(list));
+    renderNCPending(); updatePendingBadge();
+  }catch(e){}
+};
+
+/* ═══════════════════════════════════════════════════════════
+   FACTURATION PAGE
+══════════════════════════════════════════════════════════ */
+function renderFacturation(){
+  renderTSPending();
+}
+function addTravailSup(){
+  const client=$('ts-client')?.value;
+  const ref=$('ts-ref-orig')?.value?.trim();
+  const desc=$('ts-desc')?.value?.trim();
+  const montant=$('ts-montant')?.value;
+  if(!client||!desc){ showMsg('ts-msg','err','Client et description requis'); return; }
+  const avenantRef = `avenant-${client.replace(/\s+/g,'-').toLowerCase()}${ref?'-'+ref:''}`;
+  const item={ref:avenantRef,client,ref_orig:ref,desc,montant:parseFloat(montant)||0,ts:new Date().toISOString(),statut:'en attente'};
+  try{
+    const list=JSON.parse(localStorage.getItem('gp_travaux_sup_2026')||'[]');
+    list.push(item);
+    localStorage.setItem('gp_travaux_sup_2026',JSON.stringify(list));
+    showMsg('ts-msg','ok','Avenant créé : '+avenantRef);
+    ['ts-ref-orig','ts-desc','ts-montant'].forEach(id=>{ const el=$(id); if(el) el.value=''; });
+    renderTSPending();
+  }catch(e){ showMsg('ts-msg','err','Erreur sauvegarde locale'); }
+}
+function renderTSPending(){
+  try{
+    const list=JSON.parse(localStorage.getItem('gp_travaux_sup_2026')||'[]');
+    setInner('ts-pending-cnt', String(list.length));
+    if(!list.length){ setInner('ts-pending-list','<div class="empty-state">Aucun travail en attente</div>'); return; }
+    setInner('ts-pending-list', list.map((item,i)=>`
+      <div class="pending-item">
+        <div class="pending-info">
+          <div class="pending-name">${esc(item.ref)}</div>
+          <div class="pending-meta">${esc(item.client)} · ${euro(item.montant)} HT · ${esc(item.desc?.substring(0,60))}…</div>
+        </div>
+        <div style="display:flex;gap:.4rem">
+          <button class="btn btn-sm btn-primary" onclick="gpMarkFacturable(${i})">Mettre en facturation</button>
+          <button class="btn btn-sm btn-danger" onclick="gpDeleteTS(${i})">×</button>
+        </div>
+      </div>`).join(''));
+  }catch(e){}
+}
+window.gpDeleteTS = function(idx){
+  try{ const l=JSON.parse(localStorage.getItem('gp_travaux_sup_2026')||'[]'); l.splice(idx,1); localStorage.setItem('gp_travaux_sup_2026',JSON.stringify(l)); renderTSPending(); }catch(e){}
+};
+window.gpMarkFacturable = function(idx){
+  try{
+    const l=JSON.parse(localStorage.getItem('gp_travaux_sup_2026')||'[]');
+    if(l[idx]) l[idx].statut='à facturer';
+    localStorage.setItem('gp_travaux_sup_2026',JSON.stringify(l)); renderTSPending();
+  }catch(e){}
+};
+
+/* ═══════════════════════════════════════════════════════════
+   RETOUR CHANTIER MODAL
+══════════════════════════════════════════════════════════ */
+window.openRetour = function(id,client,presta,heuresPrevues){
+  $('retour-id').value=id||'';
+  $('retour-client').value=client||'';
+  $('retour-presta').value=presta||'';
+  $('retour-heures').value=heuresPrevues>0?heuresPrevues:'';
+  $('retour-equipe').value=2;
+  $('retour-remarques').value='';
+  $('retour-problemes').value='';
+  checkHours(heuresPrevues);
+  $('retour-modal').classList.remove('hidden');
+};
+function closeRetour(){ $('retour-modal').classList.add('hidden'); }
+
+function checkHours(h){
+  const a=hoursAlert(h);
+  const badge=$('retour-h-badge'); if(badge){ badge.className='bdg '+a.cls; badge.textContent=a.msg||String(h)+' h'; }
+  const banner=$('retour-alert-banner');
+  if(banner){
+    if(a.bannerCls){ banner.className='hour-alert-banner show '+a.bannerCls; banner.textContent=a.msg; }
+    else { banner.className='hour-alert-banner'; }
+  }
+}
+
+window.saveRetour = function(termine){
+  const id=$('retour-id').value;
+  const client=$('retour-client').value;
+  const presta=$('retour-presta').value;
+  const heures=$('retour-heures').value;
+  const equipe=$('retour-equipe').value;
+  const remarques=$('retour-remarques').value;
+  const problemes=$('retour-problemes').value;
+  const item={id,client,presta,heures:parseFloat(heures)||0,equipe:parseInt(equipe)||2,remarques,problemes,termine,ts:new Date().toISOString()};
+  try{
+    const list=JSON.parse(localStorage.getItem('gp_pending_retour_2026')||'[]');
+    list.push(item);
+    localStorage.setItem('gp_pending_retour_2026',JSON.stringify(list));
+    closeRetour();
+    updatePendingBadge();
+  }catch(e){ alert('Erreur sauvegarde locale'); }
+};
+
+/* ═══════════════════════════════════════════════════════════
+   ACCUEIL PAGE
+══════════════════════════════════════════════════════════ */
+function renderAccueil(){
+  const now=new Date();
+  const jours=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
+  const mois=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+  const lbl=`${jours[now.getDay()]} ${now.getDate()} ${mois[now.getMonth()]} ${now.getFullYear()}`;
+  setInner('today-label', lbl);
+  // Render financial tiles
+  const d=_data;
+  if(d.kpis && d.kpis.length){
+    const kpiMap={};
+    d.kpis.forEach(r=>{ kpiMap[r[0]]=r; });
+    const ca=kpiMap['CA signé HT']?.[1];
+    const fact=kpiMap['Facturé HT']?.[1];
+    const tiles=[
+      {label:'CA annuel HT', val:euro(ca), color:'var(--gp-leaf)'},
+      {label:'Facturé YTD', val:euro(fact), color:'#22c55e'},
+      {label:'Reste à facturer', val:euro(kpiMap['Reste à facturer']?.[1]), color:'#f59e0b'},
+    ];
+    setInner('home-fin-tiles', tiles.map(t=>`
+      <div class="fin-tile" onclick="showPage('finance')">
+        <div class="fin-tile-label">${esc(t.label)}</div>
+        <div class="fin-tile-val" style="color:${t.color}">${t.val}</div>
+      </div>`).join(''));
+  }
+  // Today's chantiers from planning
+  const planning=d.planning||[];
+  const todayStr=`${now.getDate().toString().padStart(2,'0')}/${(now.getMonth()+1).toString().padStart(2,'0')}/${now.getFullYear()}`;
+  const todays=planning.filter(r=>{
+    const date=String(r[8]||'');
+    return date.includes(todayStr)||date.includes(now.toISOString().split('T')[0]);
+  });
+  if(!todays.length){
+    setInner('chantiers-jour-list','<div class="empty-state">Aucun chantier planifié aujourd\'hui</div>');
+  } else {
+    setInner('chantiers-jour-list', todays.map((r,i)=>`
+      <div class="chantier-item">
+        <div class="chantier-prio prio-2">${i+1}</div>
+        <div class="chantier-info">
+          <div class="chantier-client">${esc(r[2])}</div>
+          <div class="chantier-presta">${esc(r[3])}</div>
+        </div>
+        <div class="chantier-h">${esc(r[7]||r[5]||'')} h</div>
+      </div>`).join(''));
+  }
+}
+
+/* ── Utility ─────────────────────────────────────────────── */
+function showMsg(id,type,msg){
+  const el=$(id); if(!el) return;
+  el.textContent=msg; el.className='form-msg '+type;
+  setTimeout(()=>{ if(el) el.className='form-msg'; },3500);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   DATA LOADING
+══════════════════════════════════════════════════════════ */
+dash.onData(d => {
+  _data = {};
+  if(d.kpis)             _data.kpis             = d.kpis.rows||d.kpis||[];
+  if(d.clients)          _data.clients          = d.clients.rows||d.clients||[];
+  if(d.params_clients)   _data.params_clients   = d.params_clients.rows||d.params_clients||[];
+  if(d.params_prestations) _data.params_prestations = d.params_prestations.rows||d.params_prestations||[];
+  if(d.planning)         _data.planning         = d.planning.rows||d.planning||[];
+  if(d.robot_interventions) _data.robot_interventions = d.robot_interventions.rows||d.robot_interventions||[];
+
+  // Refresh current page
+  const h=location.hash.replace('#','')||'accueil';
+  if(h==='accueil'||h==='')    renderAccueil();
+  if(h==='finance')             initFinancePage();
+  if(h==='params')              initParamsPage();
+  if(h==='crm')                 renderCRM();
+  if(h==='planning')            renderPlanning();
+  if(h==='robot')               renderRobot();
+  if(h==='facturation')         renderFacturation();
+});
+
+/* ── Init ────────────────────────────────────────────────── */
+(function init(){
+  // Restore mode from localStorage
+  try{ const m=localStorage.getItem('gp_mode_2026'); if(m==='salaried') setMode('salaried'); else setMode('admin'); }
+  catch(e){ setMode('admin'); }
+
+  updateOnline();
+
+  // Route on load
+  const h=location.hash.replace('#','')||'accueil';
+  showPage(h);
+
+  // Date in Finance
+  const fdate=$('fin-date');
+  if(fdate){ const d=new Date(); fdate.textContent=d.toLocaleDateString('fr-FR',{weekday:'long',year:'numeric',month:'long',day:'numeric'}); }
+})();
+</script>
