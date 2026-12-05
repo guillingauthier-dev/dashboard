@@ -673,6 +673,10 @@ function updatePendingBadge(){
 ──────────────────────────────────────────────────────────── */
 const GS_SERVER = 'Google Sheets';
 const GS_SHEET_ID = '1rFXD13hS3AaK9cDG0pWtupU1qQ6_DtzCCHhkWIBMU_E'; // GUILLIN_PAYSAGES_2026
+// Hors de Claude (ex. GitHub Pages) : URL du web app Apps Script (apps-script/Code.gs)
+// et le même jeton que SECRET dans ce script. Vide = chemin désactivé.
+const GS_WEBAPP_URL = '';
+const GS_WEBAPP_TOKEN = '';
 const GS_TABS = {
   retours: { key:'gp_pending_retour_2026',  range:"'Saisies Retours'!A1",
     row: r => [frDate(r.ts), r.id||'', r.client||'', r.presta||'', r.heures||0, r.equipe||'', r.termine?'Oui':'Non', r.remarques||'', r.problemes||'', r.ts||''] },
@@ -699,6 +703,7 @@ function setSyncLabel(txt){ const l=$('sync-label'); if(l) l.textContent=txt; }
 async function writePendingToSheets(silent){
   if(_gsBusy) return false;
   const mcp = window.claude ? await claude.use('mcp').catch(()=>null) : null;
+  if(!mcp && GS_WEBAPP_URL) return writeViaWebApp(silent);
   if(!mcp){ if(!silent) showSyncModal(); return false; }
   _gsBusy = true; setSyncLabel('Envoi vers Sheets…');
   let ok = true, sent = 0, errMsg = '';
@@ -727,6 +732,29 @@ async function writePendingToSheets(silent){
   if(ok && sent) toast('✓ '+sent+' saisie(s) écrite(s) dans Google Sheets');
   if(!ok){ if(silent) toast(errMsg+' (en attente)', true); else showSyncError(errMsg); }
   return ok;
+}
+
+// Chemin Apps Script : un seul POST avec toutes les saisies en attente.
+// Corps en text/plain (pas d'en-tête) pour éviter le pré-vol CORS.
+async function writeViaWebApp(silent){
+  const payload = { token: GS_WEBAPP_TOKEN, retours: readList(GS_TABS.retours.key), clients: readList(GS_TABS.clients.key) };
+  const n = payload.retours.length + payload.clients.length;
+  if(!n) return true;
+  _gsBusy = true; setSyncLabel('Envoi vers Sheets…');
+  let errMsg = '';
+  try{
+    const res = await fetch(GS_WEBAPP_URL, { method:'POST', body: JSON.stringify(payload) });
+    const out = await res.json().catch(()=>({ok:false,error:'réponse illisible'}));
+    if(!out.ok) throw new Error(out.error||('HTTP '+res.status));
+    for(const name of Object.keys(GS_TABS)){
+      const t = GS_TABS[name], sentTs = new Set(payload[name].map(i=>i.ts));
+      localStorage.setItem(t.key, JSON.stringify(readList(t.key).filter(i=>!sentTs.has(i.ts))));
+    }
+  }catch(e){ errMsg = 'Écriture impossible ('+(e.message||'réseau')+'). Les saisies restent en attente.'; }
+  finally{ _gsBusy = false; updateOnline(); updatePendingBadge(); renderNCPending(); }
+  if(!errMsg){ toast('✓ '+n+' saisie(s) écrite(s) dans Google Sheets'); return true; }
+  if(silent) toast(errMsg, true); else showSyncError(errMsg);
+  return false;
 }
 
 function toast(msg, warn){
